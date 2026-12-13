@@ -1,10 +1,27 @@
 // WasteConnect Pune SPA Application Logic
+// Designed for Pune households, kabadiwalas, resellers and recyclers
 
 let token = localStorage.getItem("wasteconnect_token") || null;
 let currentUser = null;
 let categories = [];
 let listings = [];
 let currentTab = "browse";
+
+// Formatting Helpers for Indian Currency & Metric Weights
+function formatMoney(amount) {
+  const num = Number(amount) || 0;
+  const isNegative = num < 0;
+  const absFormatted = Math.abs(num).toLocaleString("en-IN", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2
+  });
+  return isNegative ? `-₹${absFormatted}` : `₹${absFormatted}`;
+}
+
+function formatWeight(kg, precision = 3) {
+  const num = Number(kg) || 0;
+  return `${num.toFixed(precision)} kg`;
+}
 
 // API Request Helper
 async function api(endpoint, options = {}) {
@@ -33,7 +50,7 @@ async function api(endpoint, options = {}) {
   }
 }
 
-// Toast Notifications
+// Toast Notifications (Clean SVGs, no emojis)
 function showToast(message, type = "success") {
   const toast = document.getElementById("toast");
   const title = document.getElementById("toastTitle");
@@ -43,8 +60,8 @@ function showToast(message, type = "success") {
   title.innerText = type === "success" ? "Success" : "Error";
   msg.innerText = message;
   icon.innerHTML = type === "success"
-    ? '<i class="fa-solid fa-circle-check text-lg text-emerald-600"></i>'
-    : '<i class="fa-solid fa-circle-exclamation text-lg text-rose-600"></i>';
+    ? `<svg class="w-4 h-4 text-[#1F5A3D]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"/></svg>`
+    : `<svg class="w-4 h-4 text-[#A23B2A]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>`;
 
   toast.classList.remove("hidden");
   setTimeout(() => {
@@ -81,21 +98,28 @@ function closeModal(id) {
   document.getElementById(id).classList.add("hidden");
 }
 
-// Navigation Tab Switcher
+// Navigation Tab Switcher (Desktop tabs & Mobile bottom nav)
 function switchTab(tab) {
   currentTab = tab;
   const sections = ["browse", "create", "myListings", "requirements", "myOrders", "rateCard"];
   sections.forEach((s) => {
     const secEl = document.getElementById(`section-${s}`);
     const tabEl = document.getElementById(`tab-${s}`);
+    const mobEl = document.getElementById(`mob-${s}`);
+
     if (s === tab) {
       secEl?.classList.remove("hidden");
       tabEl?.classList.add("active");
+      mobEl?.classList.add("active");
     } else {
       secEl?.classList.add("hidden");
       tabEl?.classList.remove("active");
+      mobEl?.classList.remove("active");
     }
   });
+
+  // Scroll to top of content area on tab switch for smooth feel
+  window.scrollTo({ top: 0, behavior: "smooth" });
 
   if (tab === "browse") loadListings();
   if (tab === "create") {
@@ -136,17 +160,21 @@ async function loadCategories() {
 
     // Populate filter dropdown
     const filterCat = document.getElementById("filterCategory");
-    filterCat.innerHTML = '<option value="">All Categories</option>';
-    categories.forEach((c) => {
-      filterCat.innerHTML += `<option value="${c.code}">${c.name} (${c.stream.toUpperCase()})</option>`;
-    });
+    if (filterCat) {
+      filterCat.innerHTML = '<option value="">All Categories</option>';
+      categories.forEach((c) => {
+        filterCat.innerHTML += `<option value="${c.code}">${c.name} (${c.stream.toUpperCase()})</option>`;
+      });
+    }
 
     // Populate create listing dropdown
     const postCat = document.getElementById("postCategory");
-    postCat.innerHTML = "";
-    categories.forEach((c) => {
-      postCat.innerHTML += `<option value="${c.id}">${c.name} (${c.unit}) - ${c.stream.toUpperCase()}</option>`;
-    });
+    if (postCat) {
+      postCat.innerHTML = "";
+      categories.forEach((c) => {
+        postCat.innerHTML += `<option value="${c.id}">${c.name} (${c.unit}) - ${c.stream.toUpperCase()}</option>`;
+      });
+    }
 
     // Populate post requirement dropdown
     const reqCat = document.getElementById("reqCategory");
@@ -165,25 +193,28 @@ async function loadCategories() {
 function updateAuthUI() {
   const container = document.getElementById("authContainer");
   if (currentUser) {
-    const roleColors = {
-      individual: "bg-slate-100 text-slate-800",
-      reseller: "bg-blue-100 text-blue-800",
-      processor: "bg-teal-100 text-teal-800",
-      business: "bg-orange-100 text-orange-800",
-      aggregator: "bg-emerald-100 text-emerald-800",
-      recycler: "bg-purple-100 text-purple-800"
+    const roleDotColor = {
+      individual: "grey",
+      reseller: "blue",
+      processor: "marigold",
+      business: "marigold",
+      aggregator: "green",
+      recycler: "green"
     };
-    const roleBadge = roleColors[currentUser.role] || "bg-slate-100 text-slate-800";
+    const dotColor = roleDotColor[currentUser.role] || "grey";
 
     container.innerHTML = `
-      <div class="flex items-center space-x-3">
+      <div class="flex items-center space-x-2.5">
         <div class="text-right hidden sm:block">
-          <div class="text-xs font-bold text-slate-900">${currentUser.name}</div>
-          <div class="text-[10px] text-slate-500">${currentUser.area} &bull; <span class="capitalize">${currentUser.role}</span></div>
+          <div class="text-xs font-semibold text-[#1F2421]">${currentUser.name}</div>
+          <div class="text-[11px] text-[#5C645E]">${currentUser.area}</div>
         </div>
-        <span class="px-2 py-0.5 text-xs font-semibold rounded-full capitalize ${roleBadge}">${currentUser.role}</span>
-        <button onclick="logout()" title="Logout" class="w-8 h-8 rounded-lg border border-slate-200 text-slate-500 hover:text-rose-600 hover:border-rose-200 flex items-center justify-center transition">
-          <i class="fa-solid fa-arrow-right-from-bracket text-xs"></i>
+        <span class="status-chip" title="User Role">
+          <span class="status-dot ${dotColor}"></span>
+          <span class="capitalize">${currentUser.role}</span>
+        </span>
+        <button onclick="logout()" title="Logout" class="h-8 w-8 rounded border border-[#D8D1C2] text-[#5C645E] hover:text-[#A23B2A] hover:border-[#A23B2A] flex items-center justify-center transition bg-white" aria-label="Log out">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"/></svg>
         </button>
       </div>
     `;
@@ -199,8 +230,8 @@ function updateAuthUI() {
     loadNotifications();
   } else {
     container.innerHTML = `
-      <button onclick="openModal('loginModal')" class="px-3.5 py-1.5 text-xs sm:text-sm font-medium text-slate-700 hover:text-emerald-600 transition">Log In</button>
-      <button onclick="openModal('registerModal')" class="px-3.5 py-1.5 text-xs sm:text-sm font-medium bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 shadow-sm transition">Sign Up</button>
+      <button onclick="openModal('loginModal')" class="h-9 px-3 py-1 text-xs font-medium text-[#1F2421] hover:bg-[#FAF7F0] border border-transparent rounded transition">Log In</button>
+      <button onclick="openModal('registerModal')" class="h-9 px-3 py-1 text-xs font-semibold bg-[#1F5A3D] text-white rounded hover:bg-[#17452E] transition">Sign Up</button>
     `;
     const notifBadge = document.getElementById("notifBadge");
     if (notifBadge) notifBadge.classList.add("hidden");
@@ -223,10 +254,10 @@ async function handleLogin(e) {
     currentUser = res.data.user;
     updateAuthUI();
     closeModal("loginModal");
-    showToast(`Welcome back, ${currentUser.name}!`);
+    showToast(`Signed in as ${currentUser.name}`);
     switchTab("browse");
   } catch (err) {
-    // Error handled in api()
+    // Handled in api()
   }
 }
 
@@ -240,13 +271,14 @@ async function demoLogin(email) {
     localStorage.setItem("wasteconnect_token", token);
     currentUser = res.data.user;
     updateAuthUI();
-    document.getElementById("quickLoginDropdown").classList.add("hidden");
+    document.getElementById("quickLoginDropdown")?.classList.add("hidden");
     showToast(`Switched account to ${currentUser.name} (${currentUser.role})`);
     if (currentTab === "myListings") loadMyListingsAndOffers();
     else if (currentTab === "myOrders") loadOrders();
+    else if (currentTab === "requirements") loadRequirements();
     else loadListings();
   } catch (err) {
-    // Error handled
+    // Handled
   }
 }
 
@@ -272,7 +304,7 @@ async function handleRegister(e) {
     currentUser = res.data.user;
     updateAuthUI();
     closeModal("registerModal");
-    showToast(`Account registered successfully! Welcome ${currentUser.name}`);
+    showToast(`Account registered successfully! Welcome, ${currentUser.name}`);
     switchTab("browse");
   } catch (err) {
     // Handled
@@ -290,9 +322,9 @@ function logout() {
 
 // Load Marketplace Listings
 async function loadListings() {
-  const cat = document.getElementById("filterCategory").value;
-  const pin = document.getElementById("filterPincode").value;
-  const minQty = document.getElementById("filterMinQty").value;
+  const cat = document.getElementById("filterCategory")?.value;
+  const pin = document.getElementById("filterPincode")?.value;
+  const minQty = document.getElementById("filterMinQty")?.value;
   const stream = document.getElementById("filterStream")?.value;
 
   const params = new URLSearchParams();
@@ -304,7 +336,8 @@ async function loadListings() {
   try {
     const res = await api(`/listings?${params.toString()}`);
     listings = res.data;
-    document.getElementById("listingCount").innerText = listings.length;
+    const countEl = document.getElementById("listingCount");
+    if (countEl) countEl.innerText = listings.length;
     renderListings();
   } catch (err) {
     console.error(err);
@@ -312,22 +345,30 @@ async function loadListings() {
 }
 
 function resetFilters() {
-  document.getElementById("filterCategory").value = "";
-  document.getElementById("filterPincode").value = "";
-  document.getElementById("filterMinQty").value = "";
+  const fCat = document.getElementById("filterCategory");
+  const fPin = document.getElementById("filterPincode");
+  const fQty = document.getElementById("filterMinQty");
   const fStream = document.getElementById("filterStream");
+
+  if (fCat) fCat.value = "";
+  if (fPin) fPin.value = "";
+  if (fQty) fQty.value = "";
   if (fStream) fStream.value = "";
+
   loadListings();
 }
 
+// Render Listings in Ledger Format
 function renderListings() {
   const grid = document.getElementById("listingsGrid");
+  if (!grid) return;
+
   if (!listings.length) {
     grid.innerHTML = `
-      <div class="col-span-full py-12 text-center bg-white rounded-2xl border border-slate-200">
-        <i class="fa-solid fa-boxes-packing text-4xl text-slate-300"></i>
-        <h3 class="text-sm font-semibold text-slate-700 mt-2">No listings match your filter</h3>
-        <p class="text-xs text-slate-500 mt-1">Try resetting the category, stream, location, or minimum quantity.</p>
+      <div class="empty-state space-y-2">
+        <p class="font-serif font-bold text-sm text-[#1F2421]">No listings match your filter</p>
+        <p class="text-xs text-[#5C645E]">Try resetting the category, stream, or Pune locality to see available lots.</p>
+        <button onclick="resetFilters()" class="btn-secondary text-xs mt-2">Reset Filters</button>
       </div>
     `;
     return;
@@ -335,91 +376,96 @@ function renderListings() {
 
   grid.innerHTML = listings.map((l) => {
     const isOwner = currentUser && l.seller_id === currentUser.id;
-    const estTotal = (Number(l.quantity_kg) * Number(l.price_per_kg)).toFixed(2);
+    const estTotal = Number(l.quantity_kg) * Number(l.price_per_kg);
     const dateStr = new Date(l.created_at).toLocaleDateString("en-IN", { month: "short", day: "numeric" });
     const isWet = l.category?.stream === "wet";
     const isExpired = l.is_expired;
     const matchesCount = l.matches_count || 0;
 
-    let priceDisplay = `₹${Number(l.price_per_kg).toFixed(2)} <span class="text-[10px] font-normal text-slate-400">/kg</span>`;
+    let priceDisplay = `${formatMoney(l.price_per_kg)}/kg`;
     if (Number(l.price_per_kg) < 0) {
-      priceDisplay = `-₹${Math.abs(Number(l.price_per_kg)).toFixed(2)} <span class="text-[10px] font-semibold text-rose-500">/kg (Disposal Fee)</span>`;
+      priceDisplay = `${formatMoney(l.price_per_kg)}/kg (Disposal Fee)`;
     } else if (Number(l.price_per_kg) === 0) {
-      priceDisplay = `₹0.00 <span class="text-[10px] font-semibold text-emerald-600">/kg (Free Disposal)</span>`;
+      priceDisplay = `₹0.00/kg (Free Disposal)`;
     }
 
     return `
-      <div class="bg-white rounded-2xl border ${isExpired ? 'border-rose-200 bg-rose-50/20' : 'border-slate-200'} p-5 shadow-sm hover:shadow-md transition flex flex-col justify-between space-y-4">
-        <div>
-          <div class="flex items-center justify-between flex-wrap gap-1">
-            <div class="flex items-center space-x-1.5 flex-wrap gap-1">
-              <span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${isWet ? 'bg-amber-100 text-amber-800 border border-amber-300' : 'bg-emerald-50 text-emerald-700 border border-emerald-200'}">
-                ${isWet ? '<i class="fa-solid fa-leaf mr-1"></i>' : ''}${l.category.name}
+      <div class="paper-card space-y-3 hover:border-[#B8B0A0] transition ${isExpired ? 'opacity-70 bg-[#FAF7F0]' : ''}">
+        <!-- Top Row: Category, Matches, Expiry, Date -->
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[#D8D1C2] pb-2">
+          <div class="flex flex-wrap items-center gap-1.5">
+            <span class="status-chip">
+              <span class="status-dot ${isWet ? 'marigold' : 'green'}"></span>
+              ${l.category.name} (${l.category.stream.toUpperCase()})
+            </span>
+            ${matchesCount > 0 ? `
+              <span class="status-chip">
+                <span class="status-dot marigold"></span>
+                ${matchesCount} Match${matchesCount > 1 ? 'es' : ''}
               </span>
-              ${matchesCount > 0 ? `
-                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500 text-white shadow-xs">
-                  <i class="fa-solid fa-fire mr-0.5"></i> ${matchesCount} Match${matchesCount > 1 ? 'es' : ''}
-                </span>
-              ` : ''}
-              ${isExpired ? `
-                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-600 text-white shadow-xs">
-                  <i class="fa-solid fa-clock mr-0.5"></i> Expired
-                </span>
-              ` : ''}
-            </div>
-            <span class="text-[11px] text-slate-400">${dateStr}</span>
+            ` : ''}
+            ${isExpired ? `
+              <span class="status-chip">
+                <span class="status-dot red"></span>
+                Expired
+              </span>
+            ` : `
+              <span class="status-chip">
+                <span class="status-dot green"></span>
+                Open
+              </span>
+            `}
           </div>
+          <span class="text-[11px] text-[#7E8780] font-mono">${dateStr}</span>
+        </div>
 
-          <h3 class="text-base font-bold text-slate-900 mt-2.5 line-clamp-1">${l.title}</h3>
-
+        <!-- Title & Human Wet Waste Note -->
+        <div>
+          <h3 class="font-serif font-bold text-base text-[#1F2421]">${l.title}</h3>
           ${isWet ? `
-            <div class="mt-2 p-2 bg-amber-50 border border-amber-200 rounded-lg text-[11px] font-medium text-amber-800 flex items-center space-x-1.5">
-              <i class="fa-solid fa-triangle-exclamation text-amber-600 flex-shrink-0"></i>
+            <div class="mt-2 py-1.5 px-2.5 bg-[#FAF7F0] border border-[#D99A1E]/40 rounded text-[11px] text-[#1F2421] flex items-center space-x-1.5">
+              <span class="status-dot marigold"></span>
               <span>Wet waste is handled by authorised processors only.</span>
             </div>
           ` : ''}
+        </div>
 
-          <div class="mt-3 bg-slate-50 p-3 rounded-xl flex items-center justify-between text-xs">
-            <div>
-              <span class="text-slate-500 block">Lot Quantity</span>
-              <span class="text-sm font-extrabold text-slate-900">${Number(l.quantity_kg).toFixed(2)} kg</span>
-            </div>
-            <div class="text-right">
-              <span class="text-slate-500 block">Asking Rate</span>
-              <span class="text-sm font-extrabold text-slate-900">${priceDisplay}</span>
-            </div>
+        <!-- Ledger Specs Grid -->
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 bg-[#FAF7F0] border border-[#D8D1C2] rounded p-2.5 text-xs">
+          <div>
+            <span class="text-[10px] uppercase font-mono text-[#5C645E] block">Lot Quantity</span>
+            <span class="font-mono font-bold text-sm text-[#1F2421] tabular">${formatWeight(l.quantity_kg, 2)}</span>
           </div>
-
-          <div class="mt-3 flex items-center justify-between text-xs text-slate-500">
-            <span><i class="fa-solid fa-location-dot text-slate-400 mr-1"></i> ${l.area} (${l.pincode})</span>
-            <span class="font-medium ${l.is_negotiable ? 'text-amber-600' : 'text-slate-400'}">
-              ${l.is_negotiable ? '<i class="fa-solid fa-comments-dollar mr-0.5"></i> Negotiable' : 'Fixed Price'}
-            </span>
+          <div>
+            <span class="text-[10px] uppercase font-mono text-[#5C645E] block">Asking Rate</span>
+            <span class="font-mono font-bold text-sm text-[#1F5A3D] tabular">${priceDisplay}</span>
           </div>
-
-          <div class="mt-2 text-[11px] text-slate-500 flex items-center space-x-1.5">
-            <i class="fa-solid fa-user text-slate-400"></i>
-            <span>${l.seller.name} &bull; <span class="capitalize text-slate-600 font-medium">${l.seller.role}</span></span>
+          <div>
+            <span class="text-[10px] uppercase font-mono text-[#5C645E] block">Est. Contract Total</span>
+            <span class="font-mono font-bold text-sm text-[#1F2421] tabular">${formatMoney(estTotal)}</span>
+          </div>
+          <div>
+            <span class="text-[10px] uppercase font-mono text-[#5C645E] block">Terms</span>
+            <span class="text-xs font-medium text-[#1F2421]">${l.is_negotiable ? 'Rate Negotiable' : 'Fixed Rate'}</span>
           </div>
         </div>
 
-        <div class="pt-3 border-t border-slate-100 flex items-center justify-between">
-          <div>
-            <span class="text-[10px] text-slate-400 uppercase font-semibold">Est. Total</span>
-            <div class="text-xs font-bold text-slate-800">₹${estTotal}</div>
+        <!-- Location & Seller Info + Action Row -->
+        <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+          <div class="text-xs text-[#5C645E] flex flex-wrap items-center gap-x-3 gap-y-1">
+            <span>Area: <strong class="text-[#1F2421]">${l.area} (${l.pincode})</strong></span>
+            <span>Seller: <strong class="text-[#1F2421]">${l.seller.name}</strong> (<span class="capitalize">${l.seller.role}</span>)</span>
           </div>
-          ${
-            isOwner
-              ? `<span class="px-3 py-1.5 text-xs font-semibold bg-slate-100 text-slate-600 rounded-lg">Your Listing</span>`
-              : isExpired
-              ? `<button disabled class="px-3.5 py-1.5 text-xs font-semibold bg-rose-100 text-rose-700 rounded-lg cursor-not-allowed">
-                   <i class="fa-solid fa-ban mr-1"></i> Expired
-                 </button>`
-              : `<button onclick="openOfferModal('${l.id}')" class="px-4 py-1.5 text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg transition shadow-sm flex items-center space-x-1">
-                   <span>Make Offer</span>
-                   <i class="fa-solid fa-arrow-right text-[10px]"></i>
-                 </button>`
-          }
+
+          <div>
+            ${
+              isOwner
+                ? `<span class="status-chip"><span class="status-dot grey"></span>Your listing</span>`
+                : isExpired
+                ? `<button disabled class="btn-secondary text-xs opacity-60 cursor-not-allowed">Expired</button>`
+                : `<button onclick="openOfferModal('${l.id}')" class="btn-primary text-xs py-1.5 px-3">Make an offer</button>`
+            }
+          </div>
         </div>
       </div>
     `;
@@ -448,9 +494,9 @@ function openOfferModal(listingId) {
 
   const summary = document.getElementById("offerModalListingSummary");
   summary.innerHTML = `
-    <div class="font-semibold text-slate-900">${listing.title}</div>
-    <div class="text-slate-600">${listing.category.name} &bull; Asking: ₹${Number(listing.price_per_kg).toFixed(2)}/kg for ${Number(listing.quantity_kg).toFixed(2)} kg</div>
-    <div class="text-slate-500">Seller: ${listing.seller.name} (${listing.area})</div>
+    <div class="font-serif font-bold text-[#1F2421]">${listing.title}</div>
+    <div class="text-[#5C645E]">${listing.category.name} &bull; Asking: <strong class="text-[#1F5A3D] font-mono">${formatMoney(listing.price_per_kg)}/kg</strong> for ${formatWeight(listing.quantity_kg, 2)}</div>
+    <div class="text-[11px] text-[#7E8780]">Seller: ${listing.seller.name} (${listing.area}, ${listing.pincode})</div>
   `;
 
   updateOfferTotal();
@@ -460,11 +506,13 @@ function openOfferModal(listingId) {
 function updateOfferTotal() {
   const qty = Number(document.getElementById("offerQuantity").value) || 0;
   const price = Number(document.getElementById("offerPrice").value) || 0;
-  document.getElementById("offerTotalValue").innerText = `₹${(qty * price).toFixed(2)}`;
+  const total = qty * price;
+  const valEl = document.getElementById("offerTotalValue");
+  if (valEl) valEl.innerText = formatMoney(total);
 }
 
-document.getElementById("offerQuantity").addEventListener("input", updateOfferTotal);
-document.getElementById("offerPrice").addEventListener("input", updateOfferTotal);
+document.getElementById("offerQuantity")?.addEventListener("input", updateOfferTotal);
+document.getElementById("offerPrice")?.addEventListener("input", updateOfferTotal);
 
 async function handleMakeOffer(e) {
   e.preventDefault();
@@ -478,10 +526,10 @@ async function handleMakeOffer(e) {
       body: JSON.stringify({ quantity_kg, price_per_kg })
     });
     closeModal("offerModal");
-    showToast("Offer submitted successfully! View status in 'My Listings & Offers'");
+    showToast("Offer submitted. You can track status under 'My Listings & Offers'.");
     switchTab("myListings");
   } catch (err) {
-    // Handled
+    // Handled in api()
   }
 }
 
@@ -509,7 +557,7 @@ async function handleCreateListing(e) {
       method: "POST",
       body: JSON.stringify(payload)
     });
-    showToast("Listing published successfully!");
+    showToast("Listing published to Pune scrap marketplace.");
     document.getElementById("createListingForm").reset();
     switchTab("myListings");
   } catch (err) {
@@ -533,7 +581,7 @@ async function cancelListing(id) {
 async function loadMyListingsAndOffers() {
   if (!currentUser) {
     document.getElementById("myListingsContainer").innerHTML = `
-      <div class="col-span-full py-8 text-center text-slate-500 text-xs">
+      <div class="empty-state">
         Please log in to see your listings and incoming offers.
       </div>
     `;
@@ -555,103 +603,125 @@ async function loadMyListingsAndOffers() {
     document.getElementById("receivedOffersCount").innerText = receivedOffers.length;
     document.getElementById("sentOffersCount").innerText = sentOffers.length;
 
-    // Render my listings
+    // 1. Render my listings
     const lContainer = document.getElementById("myListingsContainer");
     if (!myListings.length) {
-      lContainer.innerHTML = `<div class="col-span-full py-8 text-center text-slate-400 text-xs bg-white rounded-xl border border-slate-200">You haven't posted any listings yet.</div>`;
+      lContainer.innerHTML = `
+        <div class="empty-state space-y-2">
+          <p class="font-serif font-bold text-sm text-[#1F2421]">No listings posted yet</p>
+          <p class="text-xs text-[#5C645E]">Post your scrap lot to start receiving buyer offers from Pune resellers and recyclers.</p>
+          <button onclick="switchTab('create')" class="btn-primary text-xs mt-1">Post a listing</button>
+        </div>
+      `;
     } else {
       lContainer.innerHTML = myListings.map((l) => {
-        const badgeColors = {
-          open: "bg-emerald-100 text-emerald-800",
-          sold: "bg-blue-100 text-blue-800",
-          cancelled: "bg-slate-100 text-slate-600"
-        };
+        const dotColor = l.status === "open" ? "green" : l.status === "sold" ? "blue" : "grey";
         return `
-          <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm flex flex-col justify-between space-y-3">
-            <div>
-              <div class="flex items-center justify-between">
-                <span class="text-xs font-semibold text-emerald-700">${l.category.name}</span>
-                <span class="px-2 py-0.5 rounded text-[10px] font-bold uppercase ${badgeColors[l.status]}">${l.status}</span>
-              </div>
-              <h4 class="font-bold text-slate-900 text-sm mt-1">${l.title}</h4>
-              <div class="mt-2 text-xs text-slate-600 flex justify-between">
-                <span>${Number(l.quantity_kg).toFixed(2)} kg</span>
-                <span class="font-bold text-emerald-600">₹${Number(l.price_per_kg).toFixed(2)}/kg</span>
-              </div>
+          <div class="paper-card space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="font-serif font-bold text-sm text-[#1F2421]">${l.title}</span>
+              <span class="status-chip">
+                <span class="status-dot ${dotColor}"></span>
+                <span class="uppercase">${l.status}</span>
+              </span>
+            </div>
+            <div class="flex flex-wrap items-center justify-between text-xs text-[#5C645E] bg-[#FAF7F0] p-2.5 rounded border border-[#D8D1C2]">
+              <span>Category: <strong class="text-[#1F2421]">${l.category.name}</strong></span>
+              <span>Quantity: <strong class="text-[#1F2421] font-mono tabular">${formatWeight(l.quantity_kg, 2)}</strong></span>
+              <span>Asking Rate: <strong class="text-[#1F5A3D] font-mono tabular">${formatMoney(l.price_per_kg)}/kg</strong></span>
+              <span>Location: <strong class="text-[#1F2421]">${l.area} (${l.pincode})</strong></span>
             </div>
             ${l.status === 'open' ? `
-              <button onclick="cancelListing('${l.id}')" class="w-full text-xs py-1.5 border border-rose-200 text-rose-600 hover:bg-rose-50 rounded-lg transition font-medium">
-                Cancel Listing
-              </button>
+              <div class="flex justify-end pt-1">
+                <button onclick="cancelListing('${l.id}')" class="btn-danger text-xs py-1">
+                  Cancel listing
+                </button>
+              </div>
             ` : ''}
           </div>
         `;
       }).join("");
     }
 
-    // Render received offers
+    // 2. Render received offers
     const recContainer = document.getElementById("receivedOffersContainer");
     if (!receivedOffers.length) {
-      recContainer.innerHTML = `<div class="py-6 text-center text-slate-400 text-xs bg-white rounded-xl border border-slate-200">No offers received yet on your listings.</div>`;
+      recContainer.innerHTML = `
+        <div class="empty-state">
+          No offers yet. Share your listing or lower the price.
+        </div>
+      `;
     } else {
       recContainer.innerHTML = receivedOffers.map((o) => {
         const isPending = o.status === "pending";
-        const statusColors = {
-          pending: "bg-amber-100 text-amber-800",
-          accepted: "bg-emerald-100 text-emerald-800",
-          rejected: "bg-rose-100 text-rose-800"
-        };
-        const total = (Number(o.quantity_kg) * Number(o.price_per_kg)).toFixed(2);
+        const dotColor = o.status === "accepted" ? "green" : o.status === "pending" ? "marigold" : "red";
+        const total = Number(o.quantity_kg) * Number(o.price_per_kg);
 
         return `
-          <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div class="space-y-1">
+          <div class="paper-card space-y-2.5">
+            <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[#D8D1C2] pb-1.5">
               <div class="flex items-center space-x-2">
-                <span class="px-2 py-0.5 text-[10px] font-bold uppercase rounded ${statusColors[o.status]}">${o.status}</span>
-                <span class="text-xs font-bold text-slate-900">Offer for: ${o.listing.title}</span>
+                <span class="status-chip">
+                  <span class="status-dot ${dotColor}"></span>
+                  <span class="uppercase">${o.status}</span>
+                </span>
+                <span class="font-serif font-bold text-sm text-[#1F2421]">Offer for: ${o.listing.title}</span>
               </div>
-              <div class="text-xs text-slate-600">
-                Buyer: <span class="font-semibold text-slate-800">${o.buyer.name}</span> (<span class="capitalize">${o.buyer.role}</span> &bull; ${o.buyer.phone})
+              <span class="text-xs text-[#5C645E]">Buyer: <strong class="text-[#1F2421]">${o.buyer.name}</strong> (${o.buyer.role} &bull; ${o.buyer.phone})</span>
+            </div>
+
+            <div class="bg-[#FAF7F0] p-2.5 rounded border border-[#D8D1C2] flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div>
+                Offered: <strong class="font-mono tabular text-[#1F2421]">${formatWeight(o.quantity_kg, 2)}</strong> at <strong class="font-mono tabular text-[#1F5A3D]">${formatMoney(o.price_per_kg)}/kg</strong>
               </div>
-              <div class="text-xs text-slate-700">
-                Offered <span class="font-bold">${Number(o.quantity_kg).toFixed(2)} kg</span> at <span class="font-bold text-emerald-600">₹${Number(o.price_per_kg).toFixed(2)}/kg</span> &bull; Total: <span class="font-bold">₹${total}</span>
+              <div>
+                Total Contract Value: <strong class="font-mono tabular text-[#1F2421] text-sm">${formatMoney(total)}</strong>
               </div>
             </div>
 
-            ${isPending ? `
-              <div class="flex items-center space-x-2 self-end sm:self-center">
-                <button onclick="rejectOffer('${o.id}')" class="px-3 py-1.5 text-xs font-medium border border-rose-200 text-rose-600 hover:bg-rose-50 rounded-lg transition">
+            <div class="flex items-center justify-end space-x-2 pt-1">
+              ${isPending ? `
+                <button onclick="rejectOffer('${o.id}')" class="btn-danger text-xs py-1">
                   Reject
                 </button>
-                <button onclick="acceptOffer('${o.id}')" class="px-3.5 py-1.5 text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg transition shadow-sm flex items-center space-x-1">
-                  <i class="fa-solid fa-check mr-1"></i> Accept & Create Order
+                <button onclick="acceptOffer('${o.id}')" class="btn-primary text-xs py-1 px-3">
+                  Accept & create order
                 </button>
-              </div>
-            ` : `
-              <div class="text-xs font-medium text-slate-400 capitalize self-end sm:self-center">
-                ${o.status === 'accepted' ? '<span class="text-emerald-600 font-semibold"><i class="fa-solid fa-circle-check mr-1"></i> Order Created</span>' : 'Closed'}
-              </div>
-            `}
+              ` : `
+                <span class="text-xs text-[#5C645E]">
+                  ${o.status === 'accepted' ? '<span class="status-chip"><span class="status-dot green"></span>Order created</span>' : 'Closed'}
+                </span>
+              `}
+            </div>
           </div>
         `;
       }).join("");
     }
 
-    // Render sent offers
+    // 3. Render sent offers
     const sentContainer = document.getElementById("sentOffersContainer");
     if (!sentOffers.length) {
-      sentContainer.innerHTML = `<div class="py-6 text-center text-slate-400 text-xs bg-white rounded-xl border border-slate-200">You haven't made any offers yet.</div>`;
+      sentContainer.innerHTML = `
+        <div class="empty-state">
+          You haven't made any offers yet. Browse listings to find recyclable lots.
+        </div>
+      `;
     } else {
       sentContainer.innerHTML = sentOffers.map((o) => {
-        const total = (Number(o.quantity_kg) * Number(o.price_per_kg)).toFixed(2);
+        const total = Number(o.quantity_kg) * Number(o.price_per_kg);
+        const dotColor = o.status === "accepted" ? "green" : o.status === "pending" ? "marigold" : "grey";
+
         return `
-          <div class="bg-white rounded-xl border border-slate-200 p-3.5 text-xs flex items-center justify-between">
+          <div class="paper-card flex flex-wrap items-center justify-between gap-3 text-xs">
             <div>
-              <span class="font-semibold text-slate-900">${o.listing.title}</span>
-              <div class="text-slate-500 mt-0.5">Offered ${Number(o.quantity_kg).toFixed(2)} kg @ ₹${Number(o.price_per_kg).toFixed(2)}/kg (Total ₹${total})</div>
+              <div class="font-serif font-bold text-sm text-[#1F2421]">${o.listing.title}</div>
+              <div class="text-[#5C645E] mt-0.5">
+                Offered <span class="font-mono tabular font-semibold text-[#1F2421]">${formatWeight(o.quantity_kg, 2)}</span> @ <span class="font-mono tabular font-semibold text-[#1F5A3D]">${formatMoney(o.price_per_kg)}/kg</span> (Total ${formatMoney(total)})
+              </div>
             </div>
-            <span class="px-2 py-0.5 font-bold uppercase rounded text-[10px] ${o.status === 'accepted' ? 'bg-emerald-100 text-emerald-800' : o.status === 'pending' ? 'bg-amber-100 text-amber-800' : 'bg-slate-100 text-slate-600'}">
-              ${o.status}
+            <span class="status-chip">
+              <span class="status-dot ${dotColor}"></span>
+              <span class="uppercase">${o.status}</span>
             </span>
           </div>
         `;
@@ -665,10 +735,9 @@ async function loadMyListingsAndOffers() {
 // Accept / Reject Offer
 async function acceptOffer(offerId) {
   try {
-    const res = await api(`/offers/${offerId}/accept`, { method: "POST" });
-    showToast("Offer accepted! Order created in Confirmed status.");
+    await api(`/offers/${offerId}/accept`, { method: "POST" });
+    showToast("Offer accepted. Confirmed order created.");
     loadMyListingsAndOffers();
-    // Switch to orders to view the new order
     setTimeout(() => {
       switchTab("myOrders");
     }, 600);
@@ -691,7 +760,7 @@ async function rejectOffer(offerId) {
 async function loadOrders() {
   if (!currentUser) {
     document.getElementById("ordersContainer").innerHTML = `
-      <div class="py-12 text-center text-slate-500 text-xs bg-white rounded-xl border border-slate-200">
+      <div class="empty-state">
         Please log in to manage your orders.
       </div>
     `;
@@ -701,15 +770,15 @@ async function loadOrders() {
   try {
     const res = await api("/orders");
     const orders = res.data;
-    document.getElementById("ordersCount").innerText = orders.length;
+    const countEl = document.getElementById("ordersCount");
+    if (countEl) countEl.innerText = orders.length;
 
     const container = document.getElementById("ordersContainer");
     if (!orders.length) {
       container.innerHTML = `
-        <div class="py-12 text-center text-slate-400 text-xs bg-white rounded-2xl border border-slate-200">
-          <i class="fa-solid fa-truck-ramp-box text-3xl text-slate-300"></i>
-          <h3 class="text-sm font-semibold text-slate-700 mt-2">No orders found</h3>
-          <p class="text-xs text-slate-500 mt-1">Accept an incoming offer or have a seller accept your offer to start fulfillment.</p>
+        <div class="empty-state space-y-2">
+          <p class="font-serif font-bold text-sm text-[#1F2421]">No orders found</p>
+          <p class="text-xs text-[#5C645E]">Accept an incoming offer or have a seller accept your offer to start collection and weighing.</p>
         </div>
       `;
       return;
@@ -718,143 +787,137 @@ async function loadOrders() {
     container.innerHTML = orders.map((o) => {
       const isBuyer = o.buyer_id === currentUser.id;
       const isSeller = o.seller_id === currentUser.id;
-      const roleTag = isBuyer
-        ? `<span class="px-2.5 py-0.5 text-xs font-semibold bg-blue-100 text-blue-800 rounded-full">You are Buyer</span>`
-        : `<span class="px-2.5 py-0.5 text-xs font-semibold bg-emerald-100 text-emerald-800 rounded-full">You are Seller</span>`;
+      const roleChip = isBuyer
+        ? `<span class="status-chip"><span class="status-dot blue"></span>You are Buyer</span>`
+        : `<span class="status-chip"><span class="status-dot green"></span>You are Seller</span>`;
 
-      // Status Stepper active indicator
+      // Status Stepper
       const stages = ["confirmed", "collected", "delivered", "completed"];
       const isCancelled = o.status === "cancelled";
       const currentIdx = stages.indexOf(o.status);
 
       const stepperHtml = isCancelled ? `
-        <div class="bg-rose-50 border border-rose-200 text-rose-800 px-3 py-2 rounded-xl text-xs font-semibold flex items-center space-x-2">
-          <i class="fa-solid fa-circle-xmark text-rose-600"></i>
-          <span>Order Cancelled</span>
+        <div class="p-2.5 bg-[#FAF7F0] border border-[#A23B2A] rounded text-xs text-[#A23B2A] flex items-center space-x-2">
+          <span class="status-dot red"></span>
+          <span class="font-semibold uppercase">Order Cancelled</span>
         </div>
       ` : `
-        <div class="grid grid-cols-4 gap-2 py-3">
+        <div class="grid grid-cols-4 gap-1.5 py-2 text-center text-xs">
           ${stages.map((st, idx) => {
             const isDone = currentIdx >= idx;
             const isCurrent = currentIdx === idx;
             return `
-              <div class="flex flex-col items-center">
-                <div class="w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold ${
-                  isCurrent ? 'bg-emerald-600 text-white ring-4 ring-emerald-100' : isDone ? 'bg-emerald-500 text-white' : 'bg-slate-200 text-slate-500'
-                }">
-                  ${isDone ? '<i class="fa-solid fa-check text-[10px]"></i>' : idx + 1}
+              <div class="p-2 rounded border ${isCurrent ? 'bg-[#EBF3EE] border-[#1F5A3D]' : isDone ? 'bg-[#FAF7F0] border-[#D8D1C2]' : 'bg-white border-[#E8E4DA] opacity-50'}">
+                <div class="font-mono text-[11px] font-bold ${isCurrent ? 'text-[#1F5A3D]' : isDone ? 'text-[#1F2421]' : 'text-[#7E8780]'}">
+                  Step ${idx + 1}
                 </div>
-                <span class="text-[10px] mt-1 capitalize font-medium ${isCurrent ? 'text-emerald-700 font-bold' : isDone ? 'text-slate-800' : 'text-slate-400'}">${st}</span>
+                <div class="text-[11px] font-medium capitalize mt-0.5 ${isCurrent ? 'text-[#1F5A3D] font-bold' : 'text-[#1F2421]'}">
+                  ${st}
+                </div>
               </div>
             `;
           }).join("")}
         </div>
       `;
 
-      // Weight card & difference calculation
+      // Weight Slip & difference calculation
       const hasCol = o.collection_weight_kg !== null;
       const hasDel = o.delivery_weight_kg !== null;
       const hasDiff = o.weight_difference_kg !== null;
-
       const diffVal = hasDiff ? Number(o.weight_difference_kg).toFixed(3) : null;
-      const diffHtml = hasDiff ? `
-        <div class="mt-2 text-xs bg-slate-100 p-2.5 rounded-lg flex items-center justify-between">
-          <span class="text-slate-600 font-medium">Stage Weight Difference:</span>
-          <span class="font-extrabold ${Number(diffVal) > 0 ? 'text-amber-700' : 'text-slate-800'}">
-            ${diffVal} kg ${Number(diffVal) > 0 ? '(Handling Loss)' : ''}
-          </span>
-        </div>
-      ` : '';
+
+      const totalContract = Number(o.offer.quantity_kg) * Number(o.offer.price_per_kg);
 
       return `
-        <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-4">
-          <!-- Top Row -->
-          <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+        <div class="paper-card space-y-3.5">
+          <!-- Top Row: Order ID, Category, Role Chip -->
+          <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[#D8D1C2] pb-2">
             <div class="flex items-center space-x-2">
-              <span class="font-bold text-slate-900 text-sm">Order #${o.id.substring(0, 8)}</span>
-              ${roleTag}
+              <span class="font-serif font-bold text-sm text-[#1F2421]">Order #${o.id.substring(0, 8)}</span>
+              ${roleChip}
             </div>
-            <div class="text-xs text-slate-500">
-              Listing: <span class="font-semibold text-slate-800">${o.offer.listing.title}</span> (${o.offer.listing.category.name})
+            <div class="text-xs text-[#5C645E]">
+              Listing: <strong class="text-[#1F2421]">${o.offer.listing.title}</strong> (${o.offer.listing.category.name})
             </div>
           </div>
 
           <!-- Stepper -->
           ${stepperHtml}
 
-          <!-- Transaction Parties & Price Details -->
-          <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs bg-slate-50 p-3.5 rounded-xl">
+          <!-- Transaction Summary -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs bg-[#FAF7F0] p-3 rounded border border-[#D8D1C2]">
             <div>
-              <div class="text-slate-500">Seller: <span class="font-semibold text-slate-800">${o.seller.name}</span> (${o.seller.area}, ${o.seller.phone})</div>
-              <div class="text-slate-500 mt-1">Buyer: <span class="font-semibold text-slate-800">${o.buyer.name}</span> (${o.buyer.area}, ${o.buyer.phone})</div>
+              <div>Seller: <strong class="text-[#1F2421]">${o.seller.name}</strong> (${o.seller.area}, ${o.seller.phone})</div>
+              <div class="mt-1">Buyer: <strong class="text-[#1F2421]">${o.buyer.name}</strong> (${o.buyer.area}, ${o.buyer.phone})</div>
             </div>
-            <div class="md:text-right">
-              <div>Contracted: <span class="font-bold text-slate-900">${Number(o.offer.quantity_kg).toFixed(2)} kg</span> @ <span class="font-bold text-emerald-600">₹${Number(o.offer.price_per_kg).toFixed(2)}/kg</span></div>
-              <div class="font-extrabold text-sm text-slate-900 mt-1">Total: ₹${(Number(o.offer.quantity_kg) * Number(o.offer.price_per_kg)).toFixed(2)}</div>
+            <div class="sm:text-right">
+              <div>Contracted: <strong class="font-mono tabular text-[#1F2421]">${formatWeight(o.offer.quantity_kg, 2)}</strong> @ <strong class="font-mono tabular text-[#1F5A3D]">${formatMoney(o.offer.price_per_kg)}/kg</strong></div>
+              <div class="mt-1 font-mono font-bold text-sm text-[#1F2421]">Total Contract Value: ${formatMoney(totalContract)}</div>
             </div>
           </div>
 
-          <!-- Weights Section -->
-          <div class="border border-slate-200 rounded-xl p-3.5 space-y-2">
-            <div class="text-xs font-bold text-slate-800 flex items-center justify-between">
-              <span><i class="fa-solid fa-scale-balanced mr-1 text-slate-400"></i> Measured Weight Records</span>
-              <span class="text-[11px] font-normal text-slate-400">Enforced by state machine</span>
+          <!-- Dharamkanta Weighing Slip Section -->
+          <div class="weighing-slip">
+            <div class="weighing-slip-header">
+              <span>Dharamkanta Scale Weighing Slip</span>
+              <span>Slip ID: WS-${o.id.substring(0, 6).toUpperCase()}</span>
             </div>
-            <div class="grid grid-cols-2 gap-3 text-xs pt-1">
-              <div class="bg-slate-50 p-2.5 rounded-lg">
-                <span class="text-slate-400 block text-[10px] uppercase font-semibold">1. Collection Weight</span>
-                <span class="font-bold text-slate-900 text-sm">
-                  ${hasCol ? `${Number(o.collection_weight_kg).toFixed(3)} kg` : '<span class="text-slate-400 font-normal">Pending</span>'}
+            <div class="weighing-slip-row">
+              <span>1. Collection Weight (Origin):</span>
+              <span class="font-bold tabular">${hasCol ? formatWeight(o.collection_weight_kg, 3) : '--- PENDING SCALE ENTRY ---'}</span>
+            </div>
+            <div class="weighing-slip-row">
+              <span>2. Delivery Weight (Destination):</span>
+              <span class="font-bold tabular">${hasDel ? formatWeight(o.delivery_weight_kg, 3) : '--- PENDING SCALE ENTRY ---'}</span>
+            </div>
+            ${hasDiff ? `
+              <div class="weighing-slip-row divider">
+                <span class="font-bold">Stage Weight Difference:</span>
+                <span class="font-bold tabular ${Number(diffVal) > 0 ? 'text-[#D99A1E]' : ''}">
+                  ${diffVal} kg ${Number(diffVal) > 0 ? '(Handling Loss / Variance)' : ''}
                 </span>
               </div>
-              <div class="bg-slate-50 p-2.5 rounded-lg">
-                <span class="text-slate-400 block text-[10px] uppercase font-semibold">2. Delivery Weight</span>
-                <span class="font-bold text-slate-900 text-sm">
-                  ${hasDel ? `${Number(o.delivery_weight_kg).toFixed(3)} kg` : '<span class="text-slate-400 font-normal">Pending</span>'}
-                </span>
-              </div>
-            </div>
-            ${diffHtml}
+            ` : ''}
           </div>
 
           <!-- Buyer Status Controls -->
           ${
             isBuyer && !isCancelled && o.status !== "completed" ? `
-              <div class="pt-2 flex flex-wrap items-center justify-end gap-2 border-t border-slate-100">
+              <div class="pt-2 flex flex-wrap items-center justify-end gap-2 border-t border-[#D8D1C2]">
                 ${
                   o.status === "confirmed" ? `
-                    <button onclick="openWeightModal('${o.id}', 'collection')" class="px-3 py-1.5 text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg transition">
-                      <i class="fa-solid fa-weight-scale mr-1"></i> Record Collection Weight
+                    <button onclick="openWeightModal('${o.id}', 'collection')" class="btn-secondary text-xs">
+                      Record collection weight
                     </button>
-                    <button onclick="transitionOrder('${o.id}', 'collected')" class="px-3.5 py-1.5 text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition shadow-sm">
-                      Mark as Collected <i class="fa-solid fa-arrow-right ml-1"></i>
+                    <button onclick="transitionOrder('${o.id}', 'collected')" class="btn-primary text-xs">
+                      Mark as Collected &rarr;
                     </button>
-                    <button onclick="transitionOrder('${o.id}', 'cancelled')" class="px-3 py-1.5 text-xs font-medium text-rose-600 hover:bg-rose-50 rounded-lg transition">
-                      Cancel
+                    <button onclick="transitionOrder('${o.id}', 'cancelled')" class="btn-danger text-xs">
+                      Cancel order
                     </button>
                   ` : ''
                 }
                 ${
                   o.status === "collected" ? `
-                    <button onclick="openWeightModal('${o.id}', 'delivery')" class="px-3 py-1.5 text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg transition">
-                      <i class="fa-solid fa-weight-scale mr-1"></i> Record Delivery Weight
+                    <button onclick="openWeightModal('${o.id}', 'delivery')" class="btn-secondary text-xs">
+                      Record delivery weight
                     </button>
-                    <button onclick="transitionOrder('${o.id}', 'delivered')" class="px-3.5 py-1.5 text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg transition shadow-sm">
-                      Mark as Delivered <i class="fa-solid fa-arrow-right ml-1"></i>
+                    <button onclick="transitionOrder('${o.id}', 'delivered')" class="btn-primary text-xs">
+                      Mark as Delivered &rarr;
                     </button>
                   ` : ''
                 }
                 ${
                   o.status === "delivered" ? `
-                    <button onclick="transitionOrder('${o.id}', 'completed')" class="px-4 py-1.5 text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg transition shadow-sm">
-                      <i class="fa-solid fa-circle-check mr-1"></i> Complete Order
+                    <button onclick="transitionOrder('${o.id}', 'completed')" class="btn-primary text-xs">
+                      Complete order
                     </button>
                   ` : ''
                 }
               </div>
             ` : `
-              <div class="pt-2 text-right text-xs text-slate-400 border-t border-slate-100">
-                ${isBuyer ? 'Order finalized.' : 'Status advances controlled by the buyer.'}
+              <div class="pt-2 text-right text-xs text-[#7E8780] border-t border-[#D8D1C2]">
+                ${isCancelled ? 'Order cancelled.' : o.status === 'completed' ? 'Order finalized and closed.' : 'Status advances controlled by the buyer.'}
               </div>
             `
           }
@@ -920,44 +983,62 @@ async function loadRateCardAndImpact() {
     const cards = rateRes.data;
     const impact = impactRes.data;
 
-    // Render Impact metrics
-    document.getElementById("statTotalKg").innerText = `${Number(impact.total_diverted_kg).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} kg`;
-    document.getElementById("statTotalOrders").innerText = impact.orders_diverted_count;
-    document.getElementById("statCo2Saved").innerText = `${Number(impact.estimated_co2_saved_kg).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} kg`;
-
-    const impactCategories = document.getElementById("impactCategoryBreakdown");
-    if (impact.categories && impact.categories.length) {
-      impactCategories.innerHTML = impact.categories.map((c) => `
-        <div class="bg-white border border-slate-200 rounded-xl p-3 text-xs shadow-sm">
-          <div class="text-slate-500 font-semibold truncate">${c.name}</div>
-          <div class="text-emerald-600 font-extrabold text-sm mt-1">${Number(c.total_kg).toFixed(1)} kg</div>
-          <div class="text-[10px] text-slate-400">${c.order_count} order(s)</div>
+    // Dynamically update quickRateStrip on the home page with top 5 categories
+    const quickStrip = document.getElementById("quickRateStrip");
+    if (quickStrip && cards.length) {
+      quickStrip.innerHTML = cards.slice(0, 5).map((c) => `
+        <div class="p-2 border border-[#D8D1C2] rounded bg-white">
+          <span class="block text-[11px] text-[#5C645E] truncate">${c.name}</span>
+          <span class="font-mono font-bold text-sm text-[#1F5A3D] tabular">${c.avg_price_per_kg ? formatMoney(c.avg_price_per_kg) + '/kg' : '---'}</span>
         </div>
       `).join("");
-    } else {
-      impactCategories.innerHTML = `<div class="col-span-full text-xs text-slate-400">Complete orders to see category breakdown.</div>`;
+    }
+
+    // Render Impact metrics
+    const statKg = document.getElementById("statTotalKg");
+    if (statKg) statKg.innerText = formatWeight(impact.total_diverted_kg, 2);
+    const statOrders = document.getElementById("statTotalOrders");
+    if (statOrders) statOrders.innerText = impact.orders_diverted_count;
+    const statCo2 = document.getElementById("statCo2Saved");
+    if (statCo2) statCo2.innerText = formatWeight(impact.estimated_co2_saved_kg, 2);
+
+    const impactCategories = document.getElementById("impactCategoryBreakdown");
+    if (impactCategories) {
+      if (impact.categories && impact.categories.length) {
+        impactCategories.innerHTML = impact.categories.map((c) => `
+          <div class="p-3 border border-[#D8D1C2] rounded bg-white text-xs">
+            <div class="text-[#5C645E] font-medium truncate">${c.name}</div>
+            <div class="font-mono font-bold text-[#1F5A3D] text-sm tabular mt-1">${formatWeight(c.total_kg, 1)}</div>
+            <div class="text-[10px] text-[#7E8780] font-mono mt-0.5">${c.order_count} order(s)</div>
+          </div>
+        `).join("");
+      } else {
+        impactCategories.innerHTML = `<div class="col-span-full text-xs text-[#7E8780] py-2">Complete delivered orders to see category diversion breakdown.</div>`;
+      }
     }
 
     // Render Rate Card Table
     const tableBody = document.getElementById("rateCardTableBody");
-    tableBody.innerHTML = cards.map((c) => {
-      const minP = c.min_price_per_kg ? `₹${Number(c.min_price_per_kg).toFixed(2)}` : "-";
-      const avgP = c.avg_price_per_kg ? `₹${Number(c.avg_price_per_kg).toFixed(2)}` : "-";
-      const maxP = c.max_price_per_kg ? `₹${Number(c.max_price_per_kg).toFixed(2)}` : "-";
-      const totQty = c.total_quantity_kg ? `${Number(c.total_quantity_kg).toFixed(1)} kg` : "0 kg";
+    if (tableBody) {
+      tableBody.innerHTML = cards.map((c) => {
+        const minP = c.min_price_per_kg ? formatMoney(c.min_price_per_kg) : "---";
+        const avgP = c.avg_price_per_kg ? formatMoney(c.avg_price_per_kg) : "---";
+        const maxP = c.max_price_per_kg ? formatMoney(c.max_price_per_kg) : "---";
+        const totQty = c.total_quantity_kg ? formatWeight(c.total_quantity_kg, 1) : "0.0 kg";
 
-      return `
-        <tr class="hover:bg-slate-50 transition">
-          <td class="py-3 px-4 font-semibold text-slate-900">${c.name}</td>
-          <td class="py-3 px-4 text-slate-500 uppercase text-xs">${c.unit}</td>
-          <td class="py-3 px-4 font-mono font-medium text-slate-700">${minP}</td>
-          <td class="py-3 px-4 font-mono font-bold text-emerald-600">${avgP}</td>
-          <td class="py-3 px-4 font-mono font-medium text-slate-700">${maxP}</td>
-          <td class="py-3 px-4 text-slate-600">${c.listing_count}</td>
-          <td class="py-3 px-4 font-medium text-slate-800">${totQty}</td>
-        </tr>
-      `;
-    }).join("");
+        return `
+          <tr class="hover:bg-[#FAF7F0] transition">
+            <td class="font-semibold text-[#1F2421]">${c.name}</td>
+            <td class="text-[#5C645E] uppercase text-xs font-mono">${c.unit}</td>
+            <td class="text-right font-mono tabular text-[#1F2421]">${minP}</td>
+            <td class="text-right font-mono font-bold tabular text-[#1F5A3D]">${avgP}</td>
+            <td class="text-right font-mono tabular text-[#1F2421]">${maxP}</td>
+            <td class="text-right font-mono tabular text-[#5C645E]">${c.listing_count}</td>
+            <td class="text-right font-mono tabular font-semibold text-[#1F2421]">${totQty}</td>
+          </tr>
+        `;
+      }).join("");
+    }
   } catch (err) {
     console.error(err);
   }
@@ -988,19 +1069,17 @@ async function loadNotifications() {
     const list = document.getElementById("notifDropdownList");
     if (list) {
       if (!items || !items.length) {
-        list.innerHTML = `<div class="p-4 text-center text-xs text-slate-400">No notifications yet</div>`;
+        list.innerHTML = `<div class="p-3 text-center text-xs text-[#7E8780]">No notifications yet</div>`;
       } else {
         list.innerHTML = items.map((n) => {
           const isUnread = !n.read_at;
           const timeStr = new Date(n.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
           return `
-            <div onclick="markNotificationRead('${n.id}')" class="p-3 hover:bg-slate-50 cursor-pointer transition flex items-start space-x-2.5 ${isUnread ? 'bg-emerald-50/40' : ''}">
-              <div class="mt-0.5 text-xs ${isUnread ? 'text-emerald-600' : 'text-slate-400'}">
-                <i class="fa-solid ${isUnread ? 'fa-bell text-emerald-500' : 'fa-check text-slate-400'}"></i>
-              </div>
+            <div onclick="markNotificationRead('${n.id}')" class="p-2.5 hover:bg-[#FAF7F0] cursor-pointer transition flex items-start space-x-2 ${isUnread ? 'bg-[#FAF7F0]' : ''}">
+              <span class="status-dot ${isUnread ? 'marigold' : 'grey'} mt-1"></span>
               <div class="flex-1 text-xs">
-                <p class="${isUnread ? 'font-semibold text-slate-900' : 'text-slate-600'}">${n.message}</p>
-                <span class="text-[10px] text-slate-400 mt-0.5 block">${timeStr}</span>
+                <p class="${isUnread ? 'font-semibold text-[#1F2421]' : 'text-[#5C645E]'}">${n.message}</p>
+                <span class="text-[10px] text-[#7E8780] font-mono mt-0.5 block">${timeStr}</span>
               </div>
             </div>
           `;
@@ -1037,55 +1116,53 @@ async function loadRequirements() {
     // 1. Load all open requirements
     const openRes = await api("/requirements");
     const openReqs = openRes.data;
-    document.getElementById("allReqCount").innerText = openReqs.length;
+    const allCount = document.getElementById("allReqCount");
+    if (allCount) allCount.innerText = openReqs.length;
 
     const allList = document.getElementById("allRequirementsList");
     if (!openReqs.length) {
       allList.innerHTML = `
-        <div class="col-span-full py-8 text-center bg-white rounded-xl border border-slate-200 text-xs text-slate-400">
-          No open buyer requirements posted yet.
+        <div class="empty-state">
+          No open buyer requirements posted yet. Check back soon or post a new listing.
         </div>
       `;
     } else {
       allList.innerHTML = openReqs.map((r) => {
-        const estBudget = (Number(r.quantity_kg) * Number(r.max_price_per_kg)).toFixed(2);
+        const estBudget = Number(r.quantity_kg) * Number(r.max_price_per_kg);
         const dateStr = new Date(r.created_at).toLocaleDateString("en-IN", { month: "short", day: "numeric" });
         const isMine = currentUser && r.buyer_id === currentUser.id;
 
         return `
-          <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm flex flex-col justify-between space-y-3">
-            <div>
-              <div class="flex items-center justify-between">
-                <span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-blue-50 text-blue-700 border border-blue-200">
-                  ${r.category.name}
-                </span>
-                <span class="text-[11px] text-slate-400">${dateStr}</span>
+          <div class="paper-card space-y-2.5">
+            <div class="flex items-center justify-between border-b border-[#D8D1C2] pb-1.5">
+              <span class="status-chip">
+                <span class="status-dot green"></span>
+                ${r.category.name}
+              </span>
+              <span class="text-[11px] font-mono text-[#7E8780]">${dateStr}</span>
+            </div>
+            <div class="text-xs text-[#5C645E]">
+              Buyer: <strong class="text-[#1F2421]">${r.buyer.name}</strong> (<span class="capitalize">${r.buyer.role}</span>)
+            </div>
+            <div class="bg-[#FAF7F0] p-2.5 rounded border border-[#D8D1C2] flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div>
+                Demand: <strong class="font-mono tabular text-[#1F2421]">${formatWeight(r.quantity_kg, 2)}</strong>
               </div>
-              <div class="mt-2.5 text-xs text-slate-500">
-                Buyer: <span class="font-semibold text-slate-800">${r.buyer.name}</span> (<span class="capitalize">${r.buyer.role}</span>)
+              <div>
+                Max Rate: <strong class="font-mono tabular text-[#1F5A3D]">${formatMoney(r.max_price_per_kg)}/kg</strong>
               </div>
-              <div class="mt-2 bg-slate-50 p-2.5 rounded-lg flex items-center justify-between text-xs">
-                <div>
-                  <span class="text-slate-400 block text-[10px]">Demanded Quantity</span>
-                  <span class="font-bold text-slate-900">${Number(r.quantity_kg).toFixed(2)} kg</span>
-                </div>
-                <div class="text-right">
-                  <span class="text-slate-400 block text-[10px]">Max Price</span>
-                  <span class="font-bold text-emerald-600">₹${Number(r.max_price_per_kg).toFixed(2)}/kg</span>
-                </div>
-              </div>
-              <div class="mt-2 text-xs text-slate-500">
-                <i class="fa-solid fa-location-dot text-slate-400 mr-1"></i> Target Pincode: <span class="font-bold text-slate-700">${r.pincode}</span>
+              <div>
+                Target Locality: <strong class="font-mono tabular text-[#1F2421]">${r.pincode}</strong>
               </div>
             </div>
-            <div class="pt-2 border-t border-slate-100 flex items-center justify-between text-xs">
-              <span class="text-slate-400">Est. Budget: <span class="font-bold text-slate-700">₹${estBudget}</span></span>
+            <div class="flex items-center justify-between pt-1 text-xs">
+              <span class="text-[#5C645E]">Est. Procurement Budget: <strong class="font-mono tabular text-[#1F2421]">${formatMoney(estBudget)}</strong></span>
               ${isMine ? `
-                <button onclick="closeRequirement('${r.id}')" class="px-2.5 py-1 text-[11px] border border-rose-200 text-rose-600 hover:bg-rose-50 rounded font-medium">
-                  Close Demand
+                <button onclick="closeRequirement('${r.id}')" class="btn-danger text-xs py-1">
+                  Close requirement
                 </button>
               ` : `
-                <span class="text-emerald-600 font-medium">Open Demand</span>
+                <span class="status-chip"><span class="status-dot green"></span>Open demand</span>
               `}
             </div>
           </div>
@@ -1095,42 +1172,41 @@ async function loadRequirements() {
 
     // 2. Load my requirements if logged in
     const myList = document.getElementById("myRequirementsList");
+    const myCount = document.getElementById("myReqCount");
     if (!currentUser) {
-      myList.innerHTML = `<div class="col-span-full py-6 text-center text-xs text-slate-400 bg-white rounded-xl border border-slate-200">Log in to view or manage your posted requirements.</div>`;
-      document.getElementById("myReqCount").innerText = 0;
+      if (myList) myList.innerHTML = `<div class="empty-state">Log in to view or manage your posted requirements.</div>`;
+      if (myCount) myCount.innerText = 0;
       return;
     }
 
     const myRes = await api("/requirements/mine");
     const myReqs = myRes.data;
-    document.getElementById("myReqCount").innerText = myReqs.length;
+    if (myCount) myCount.innerText = myReqs.length;
 
     if (!myReqs.length) {
-      myList.innerHTML = `<div class="col-span-full py-6 text-center text-xs text-slate-400 bg-white rounded-xl border border-slate-200">You haven't posted any procurement requirements yet.</div>`;
+      myList.innerHTML = `<div class="empty-state">You haven't posted any procurement requirements yet. Post a demand to alert local sellers.</div>`;
     } else {
       myList.innerHTML = myReqs.map((r) => {
         const isOpen = r.status === "open";
+        const dotColor = isOpen ? "green" : "grey";
         return `
-          <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm flex flex-col justify-between space-y-3">
-            <div>
-              <div class="flex items-center justify-between">
-                <span class="text-xs font-bold text-slate-900">${r.category.name}</span>
-                <span class="px-2 py-0.5 rounded text-[10px] font-bold uppercase ${isOpen ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-600'}">
-                  ${r.status}
-                </span>
-              </div>
-              <div class="mt-2 text-xs text-slate-600 flex justify-between">
-                <span>Demand: <strong>${Number(r.quantity_kg).toFixed(2)} kg</strong></span>
-                <span>Max: <strong class="text-emerald-600">₹${Number(r.max_price_per_kg).toFixed(2)}/kg</strong></span>
-              </div>
-              <div class="mt-1 text-[11px] text-slate-500">
-                Pincode: <strong>${r.pincode}</strong>
-              </div>
+          <div class="paper-card space-y-2 text-xs">
+            <div class="flex items-center justify-between">
+              <span class="font-serif font-bold text-sm text-[#1F2421]">${r.category.name}</span>
+              <span class="status-chip">
+                <span class="status-dot ${dotColor}"></span>
+                <span class="uppercase">${r.status}</span>
+              </span>
+            </div>
+            <div class="bg-[#FAF7F0] p-2.5 rounded border border-[#D8D1C2] flex flex-wrap items-center justify-between gap-2">
+              <span>Demand: <strong class="font-mono tabular text-[#1F2421]">${formatWeight(r.quantity_kg, 2)}</strong></span>
+              <span>Max Rate: <strong class="font-mono tabular text-[#1F5A3D]">${formatMoney(r.max_price_per_kg)}/kg</strong></span>
+              <span>Pincode: <strong class="font-mono tabular text-[#1F2421]">${r.pincode}</strong></span>
             </div>
             ${isOpen ? `
-              <div class="pt-2 border-t border-slate-100">
-                <button onclick="closeRequirement('${r.id}')" class="w-full py-1 text-xs text-rose-600 border border-rose-200 hover:bg-rose-50 rounded-lg transition font-medium">
-                  Close Requirement
+              <div class="flex justify-end pt-1">
+                <button onclick="closeRequirement('${r.id}')" class="btn-danger text-xs py-1">
+                  Close requirement
                 </button>
               </div>
             ` : ''}
@@ -1163,7 +1239,7 @@ async function handleCreateRequirement(e) {
       method: "POST",
       body: JSON.stringify(payload)
     });
-    showToast("Requirement posted successfully! Matching sellers will be alerted.");
+    showToast("Procurement requirement published. Matching sellers will be alerted.");
     document.getElementById("createRequirementForm").reset();
     loadRequirements();
     loadNotifications();
@@ -1183,5 +1259,5 @@ async function closeRequirement(id) {
   }
 }
 
-// Start
+// Start Application on DOM Ready
 document.addEventListener("DOMContentLoaded", initApp);
