@@ -12,3 +12,15 @@ def test_static_js_served(client: TestClient) -> None:
     res = client.get("/static/app.js")
     assert res.status_code == 200
     assert "wasteconnect" in res.text.lower()
+    assert "loadQuickRateStrip" in res.text
+
+    css_res = client.get("/static/styles.css")
+    assert css_res.status_code == 200
+    assert "--bg-paper" in css_res.text
+
+    track_res = client.get("/static/tracking.js")
+    assert track_res.status_code == 200
+    assert "fa-solid" not in track_res.text
+    assert "bg-slate-" not in track_res.text
+    assert "bg-emerald-" not in track_res.text
+    assert "paper-card" in track_res.text

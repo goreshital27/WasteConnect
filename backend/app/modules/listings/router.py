@@ -44,6 +44,7 @@ def list_listings(
     pincode: str | None = None,
     min_quantity: Annotated[Decimal | None, Query(gt=0)] = None,
     status_filter: str | None = "open",
+    include_expired: bool = False,
 ) -> dict[str, Any]:
     listings = ListingService.get_listings(
         db,
@@ -53,6 +54,7 @@ def list_listings(
         pincode=pincode,
         min_quantity=min_quantity,
         status_filter=status_filter,
+        include_expired=include_expired,
     )
     data = []
     for item in listings:

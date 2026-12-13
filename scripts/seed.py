@@ -21,6 +21,7 @@ from app.modules.orders.models import (  # noqa: E402
     WeightRecord,
 )
 from app.modules.requirements.models import Requirement  # noqa: E402
+from app.modules.tracking.models import TrackingPosition  # noqa: E402
 from sqlalchemy import delete  # noqa: E402
 
 DEMO_PASSWORD = "Password123!"
@@ -36,6 +37,7 @@ def seed() -> None:
         print("Cleaning previous demo data...")
         db.execute(delete(Notification))
         db.execute(delete(Requirement))
+        db.execute(delete(TrackingPosition))
         db.execute(delete(WeightRecord))
         db.execute(delete(OrderStatusHistory))
         db.execute(delete(Order))

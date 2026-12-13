@@ -1,5 +1,6 @@
 import uuid
 from datetime import UTC, datetime
+from decimal import Decimal
 
 from app.modules.listings.models import Listing
 from app.modules.notifications.models import Notification
@@ -40,8 +41,8 @@ class MatchingService:
                 if isinstance(row.buyer_id, uuid.UUID)
                 else uuid.UUID(str(row.buyer_id))
             )
-            l_qty = float(listing.quantity_kg)
-            l_price = float(listing.price_per_kg)
+            l_qty = Decimal(str(listing.quantity_kg))
+            l_price = Decimal(str(listing.price_per_kg))
             notif = Notification(
                 user_id=buyer_uuid,
                 message=(
@@ -91,11 +92,13 @@ class MatchingService:
                 if isinstance(req.buyer_id, uuid.UUID)
                 else uuid.UUID(str(req.buyer_id))
             )
+            row_qty = Decimal(str(row.quantity_kg))
+            row_price = Decimal(str(row.price_per_kg))
             notif = Notification(
                 user_id=buyer_uuid,
                 message=(
                     f"Match found in {row.pincode}: Listing '{row.title}' "
-                    f"({float(row.quantity_kg):.2f} kg @ ₹{float(row.price_per_kg):.2f}/kg) "
+                    f"({row_qty:.2f} kg @ ₹{row_price:.2f}/kg) "
                     "matches your requirement."
                 ),
             )

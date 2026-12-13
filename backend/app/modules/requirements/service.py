@@ -1,3 +1,4 @@
+from decimal import Decimal
 from uuid import UUID
 
 from app.modules.catalog.models import WasteCategory
@@ -21,6 +22,16 @@ class RequirementService:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail={"code": "CATEGORY_NOT_FOUND", "detail": "Active category not found"},
+            )
+        if not category.allows_zero_or_negative_price and req.max_price_per_kg <= Decimal("0"):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail={
+                    "code": "PRICE_MUST_BE_POSITIVE",
+                    "detail": (
+                        "Max price per kg must be greater than zero for dry waste categories"
+                    ),
+                },
             )
 
         requirement = Requirement(

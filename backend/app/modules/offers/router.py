@@ -23,7 +23,9 @@ def create_offer(
     current_user: Annotated[User, Depends(get_current_user)],
     db: Annotated[Session, Depends(get_db)],
 ) -> dict[str, Any]:
-    offer = OfferService.create_offer(db, listing_id, current_user.id, req)
+    offer = OfferService.create_offer(
+        db, listing_id, current_user.id, req, buyer_role=current_user.role
+    )
     return {
         "code": "SUCCESS",
         "data": OfferResponse.model_validate(offer).model_dump(mode="json"),

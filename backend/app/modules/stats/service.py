@@ -1,22 +1,25 @@
-from decimal import Decimal
+from datetime import UTC, datetime
+from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
 from app.modules.catalog.models import WasteCategory
 from app.modules.listings.models import Listing
 from app.modules.orders.models import Order
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 
 class StatsService:
     @staticmethod
     def get_rate_card(db: Session) -> list[dict[str, Any]]:
-        """Return min, avg, max price_per_kg per category for open listings."""
+        """Return min, avg, max price_per_kg per category for open, unexpired listings."""
         categories = db.scalars(
             select(WasteCategory).where(WasteCategory.is_active.is_(True)).order_by(WasteCategory.name)
         ).all()
 
-        # Query stats grouped by category_id
+        now = datetime.now(UTC)
+
+        # Query stats grouped by category_id, excluding non-open and expired listings
         stats_query = (
             select(
                 Listing.category_id,
@@ -26,7 +29,10 @@ class StatsService:
                 func.count(Listing.id).label("listing_count"),
                 func.sum(Listing.quantity_kg).label("total_quantity"),
             )
-            .where(Listing.status == "open")
+            .where(
+                Listing.status == "open",
+                or_(Listing.expires_at.is_(None), Listing.expires_at > now),
+            )
             .group_by(Listing.category_id)
         )
         stats_rows = {row.category_id: row for row in db.execute(stats_query)}
@@ -37,7 +43,7 @@ class StatsService:
             if row and row.listing_count > 0:
                 min_p = Decimal(str(row.min_price)) if row.min_price is not None else None
                 avg_p = (
-                    Decimal(str(round(row.avg_price, 2)))
+                    Decimal(str(row.avg_price)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
                     if row.avg_price is not None
                     else None
                 )

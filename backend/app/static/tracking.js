@@ -1,4 +1,5 @@
 // Order Tracking with Leaflet + OpenStreetMap
+// Styled for WasteConnect Pune paper-and-ledger design system
 // File: backend/app/static/tracking.js
 
 (function () {
@@ -19,6 +20,13 @@
     { lat: 18.553000, lng: 73.787500 }, // 14. Baner Main Road
     { lat: 18.550500, lng: 73.790000 }  // 15. Baner Recycler Hub
   ];
+
+  // Small inline SVGs (no FontAwesome dependencies)
+  const SVG_MAP_PIN = `<svg class="w-4 h-4 shrink-0" style="color:#1F5A3D;" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"/></svg>`;
+  const SVG_ROUTE = `<svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7"/></svg>`;
+  const SVG_STOP = `<svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="1" stroke-width="2"/></svg>`;
+  const SVG_CROSSHAIR = `<svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 2v4m0 12v4M2 12h4m12 0h4"/><circle cx="12" cy="12" r="5" stroke-width="2"/></svg>`;
+  const SVG_TRUCK_MARKER = `<svg width="16" height="16" fill="none" stroke="#FFFFFF" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 17a2 2 0 11-4 0 2 2 0 014 0zM19 17a2 2 0 11-4 0 2 2 0 014 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16V6a1 1 0 00-1-1H4a1 1 0 00-1 1v10a1 1 0 001 1h1m8-1a1 1 0 01-1 1H9m4-1V8a1 1 0 011-1h2.586a1 1 0 01.707.293l3.414 3.414a1 1 0 01.293.707V16a1 1 0 01-1 1h-1m-6-1a1 1 0 001 1h1"/></svg>`;
 
   let leafletMap = null;
   let mapMarker = null;
@@ -63,6 +71,23 @@
     }
   }
 
+  function resetTrackingCache() {
+    clearTimers();
+    selectedOrderId = null;
+    cachedOrders = [];
+    if (leafletMap) {
+      try {
+        leafletMap.remove();
+      } catch {
+        // ignore cleanup error
+      }
+      leafletMap = null;
+      mapMarker = null;
+    }
+    const panel = document.getElementById("tracking-panel");
+    if (panel) panel.innerHTML = "";
+  }
+
   function initMap(containerId, initialLat = 18.57, initialLng = 73.77) {
     loadLeaflet(() => {
       const el = document.getElementById(containerId);
@@ -99,9 +124,9 @@
     if (!mapMarker) {
       const truckIcon = window.L.divIcon({
         className: "custom-tracking-marker",
-        html: `<div style="background:#059669; color:white; width:34px; height:34px; border-radius:50%; display:flex; align-items:center; justify-content:center; box-shadow:0 3px 10px rgba(0,0,0,0.35); border:2.5px solid white; font-size:14px;"><i class="fa-solid fa-truck"></i></div>`,
-        iconSize: [34, 34],
-        iconAnchor: [17, 17]
+        html: `<div style="background:#1F5A3D; color:#FFFFFF; width:32px; height:32px; border-radius:4px; display:flex; align-items:center; justify-content:center; border:2px solid #FFFFFF; box-shadow:0 1px 4px rgba(31,36,33,0.35);">${SVG_TRUCK_MARKER}</div>`,
+        iconSize: [32, 32],
+        iconAnchor: [16, 16]
       });
       mapMarker = window.L.marker([numLat, numLng], { icon: truckIcon }).addTo(leafletMap);
     } else {
@@ -120,18 +145,17 @@
         updateMarker(
           pos.lat,
           pos.lng,
-          `<strong>Reseller Transit Location</strong><br><span style="font-size:11px;color:#64748b;">Updated: ${new Date(pos.updated_at).toLocaleTimeString()}</span>`
+          `<strong style="color:#1F2421;">Reseller Transit Location</strong><br><span style="font-size:11px;color:#5C645E;">Updated: ${new Date(pos.updated_at).toLocaleTimeString()}</span>`
         );
         if (statusEl) {
-          statusEl.innerHTML = `<span class="text-emerald-700 font-semibold"><i class="fa-solid fa-satellite-dish mr-1 text-emerald-600"></i> Location updated: [${Number(pos.lat).toFixed(4)}, ${Number(pos.lng).toFixed(4)}] at ${new Date(pos.updated_at).toLocaleTimeString()}</span>`;
+          statusEl.innerHTML = `<span class="status-chip"><span class="status-dot green"></span><span class="font-mono tabular" style="text-transform:none;font-weight:600;color:#1F5A3D;">Location updated: [${Number(pos.lat).toFixed(4)}, ${Number(pos.lng).toFixed(4)}] at ${new Date(pos.updated_at).toLocaleTimeString()}</span></span>`;
         }
       } else {
         if (statusEl) {
-          statusEl.innerHTML = `<span class="text-slate-500"><i class="fa-solid fa-clock mr-1"></i> Waiting for buyer to broadcast position...</span>`;
+          statusEl.innerHTML = `<span class="status-chip"><span class="status-dot marigold"></span><span style="text-transform:none;color:#5C645E;">Waiting for buyer to broadcast position...</span></span>`;
         }
       }
     } catch (err) {
-      // If error (e.g. order not collected or permission issue), stop polling
       console.warn("Tracking poll stopped:", err);
       clearTimers();
     }
@@ -160,10 +184,10 @@
         updateMarker(
           pt.lat,
           pt.lng,
-          `<strong>Demo Route: Step ${idx + 1} of ${PUNE_ROUTE_POINTS.length}</strong><br><span style="font-size:11px;color:#64748b;">Wakad ➔ Baner Transit</span>`
+          `<strong style="color:#1F2421;">Demo Route: Step ${idx + 1} of ${PUNE_ROUTE_POINTS.length}</strong><br><span style="font-size:11px;color:#5C645E;">Wakad to Baner Transit</span>`
         );
         if (statusEl) {
-          statusEl.innerHTML = `<span class="text-emerald-700 font-semibold"><i class="fa-solid fa-truck-moving mr-1"></i> Broadcasting: Step ${idx + 1}/${PUNE_ROUTE_POINTS.length} (${pt.lat}, ${pt.lng})</span>`;
+          statusEl.innerHTML = `<span class="status-chip"><span class="status-dot green"></span><span class="font-mono tabular" style="text-transform:none;color:#1F5A3D;">Broadcasting: Step ${idx + 1}/${PUNE_ROUTE_POINTS.length} (${pt.lat}, ${pt.lng})</span></span>`;
         }
       } catch (err) {
         console.error("Demo route error:", err);
@@ -181,9 +205,9 @@
         if (startBtn) startBtn.classList.remove("hidden");
         if (stopBtn) stopBtn.classList.add("hidden");
         if (statusEl) {
-          statusEl.innerHTML = `<span class="text-emerald-700 font-bold"><i class="fa-solid fa-flag-checkered mr-1"></i> Demo route completed: arrived at Baner destination!</span>`;
+          statusEl.innerHTML = `<span class="status-chip"><span class="status-dot green"></span><span style="text-transform:none;font-weight:700;color:#1F5A3D;">Demo route completed: arrived at Baner destination.</span></span>`;
         }
-        showToast("Demo route completed! Arrived at destination.");
+        showToast("Demo route completed. Arrived at destination.");
         return;
       }
       await postStep(currentDemoIndex);
@@ -227,11 +251,11 @@
             method: "POST",
             body: JSON.stringify({ lat, lng })
           });
-          updateMarker(lat, lng, `<strong>My GPS Location</strong><br><span style="font-size:11px;color:#64748b;">Shared live</span>`);
+          updateMarker(lat, lng, `<strong style="color:#1F2421;">My GPS Location</strong><br><span style="font-size:11px;color:#5C645E;">Shared live</span>`);
           if (statusEl) {
-            statusEl.innerHTML = `<span class="text-emerald-700 font-semibold"><i class="fa-solid fa-check mr-1"></i> Live location shared at ${new Date().toLocaleTimeString()} (${lat}, ${lng})</span>`;
+            statusEl.innerHTML = `<span class="status-chip"><span class="status-dot green"></span><span class="font-mono tabular" style="text-transform:none;color:#1F5A3D;">Live location shared at ${new Date().toLocaleTimeString()} (${lat}, ${lng})</span></span>`;
           }
-          showToast("Live location broadcasted successfully!");
+          showToast("Live location broadcasted.");
         } catch (err) {
           if (statusEl) statusEl.innerText = "Failed to broadcast location: " + (err.message || err);
         }
@@ -259,7 +283,6 @@
       return;
     }
 
-    // Load user orders if cachedOrders empty
     if (!cachedOrders || !cachedOrders.length) {
       try {
         const res = await api("/orders");
@@ -274,10 +297,8 @@
       return;
     }
 
-    // Determine which order to track
     let activeOrder = cachedOrders.find((o) => o.id === selectedOrderId);
     if (!activeOrder) {
-      // Default to first 'collected' order, or first order
       activeOrder = cachedOrders.find((o) => o.status === "collected") || cachedOrders[0];
       selectedOrderId = activeOrder ? activeOrder.id : null;
     }
@@ -293,40 +314,38 @@
     const isCollected = activeOrder.status === "collected";
     const isDeliveredOrDone = activeOrder.status === "delivered" || activeOrder.status === "completed";
 
-    // Order Selector Options
     const orderOptions = cachedOrders.map((o) => {
       const isSel = o.id === selectedOrderId ? "selected" : "";
       return `<option value="${o.id}" ${isSel}>#${o.id.substring(0, 8)} - ${o.offer?.listing?.title || "Scrap"} [${o.status.toUpperCase()}]</option>`;
     }).join("");
 
-    // Message when order is not collected
     if (!isCollected) {
       let statusMessage = "";
-      let iconClass = "fa-info-circle text-blue-500";
+      let dotClass = "grey";
       if (isDeliveredOrDone) {
         statusMessage = `Order #${activeOrder.id.substring(0, 8)} is <strong>${activeOrder.status.toUpperCase()}</strong>. Live transit tracking has finished and is stopped.`;
-        iconClass = "fa-circle-check text-emerald-500";
+        dotClass = "green";
       } else {
-        statusMessage = `Order #${activeOrder.id.substring(0, 8)} is in <strong>${activeOrder.status.toUpperCase()}</strong> stage. Live transit tracking is only available while the order status is <strong>Collected</strong>.`;
-        iconClass = "fa-triangle-exclamation text-amber-500";
+        statusMessage = `Order #${activeOrder.id.substring(0, 8)} is in <strong>${activeOrder.status.toUpperCase()}</strong> stage. Live transit tracking is only active while the order status is <strong>COLLECTED</strong>.`;
+        dotClass = "marigold";
       }
 
       panel.innerHTML = `
-        <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-3">
-          <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
+        <div class="paper-card space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-3 border-b pb-2.5" style="border-color: var(--border-card);">
             <div class="flex items-center space-x-2">
-              <i class="fa-solid fa-map-location-dot text-emerald-600 text-lg"></i>
-              <h3 class="font-bold text-slate-900 text-base">Live Order Transit Tracking</h3>
+              ${SVG_MAP_PIN}
+              <h3 class="font-serif font-bold text-base" style="color: var(--text-ink); margin: 0;">Live Order Transit Tracking</h3>
             </div>
             <div class="flex items-center space-x-2 text-xs">
-              <label for="trackingOrderSelect" class="text-slate-500 font-medium">Select Order:</label>
-              <select id="trackingOrderSelect" onchange="onTrackingOrderChanged(this.value)" class="border border-slate-300 rounded-lg px-2.5 py-1 text-xs focus:ring-2 focus:ring-emerald-500 focus:outline-none">
+              <label for="trackingOrderSelect" style="margin: 0; white-space: nowrap;">Select Order</label>
+              <select id="trackingOrderSelect" onchange="onTrackingOrderChanged(this.value)" style="min-height: 36px; width: auto;">
                 ${orderOptions}
               </select>
             </div>
           </div>
-          <div class="bg-slate-50 rounded-xl p-4 flex items-center space-x-3 text-xs text-slate-700">
-            <i class="fa-solid ${iconClass} text-xl"></i>
+          <div class="p-3 rounded border text-xs flex items-center space-x-2.5" style="background-color: var(--card-paper-subtle); border-color: var(--border-card); color: var(--text-ink);">
+            <span class="status-dot ${dotClass}"></span>
             <div>${statusMessage}</div>
           </div>
         </div>
@@ -334,59 +353,60 @@
       return;
     }
 
-    // Order IS in "collected" stage: Render map and controls
     let controlsHtml = "";
     if (isBuyer) {
       controlsHtml = `
         <div class="flex flex-wrap items-center gap-2 pt-1">
-          <button id="btn-start-demo" onclick="startTrackingDemoRoute('${activeOrder.id}')" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-lg shadow-sm transition flex items-center">
-            <i class="fa-solid fa-route mr-1.5"></i> Start demo route
+          <button id="btn-start-demo" onclick="startTrackingDemoRoute('${activeOrder.id}')" class="btn-primary text-xs">
+            ${SVG_ROUTE}
+            <span>Start demo route</span>
           </button>
-          <button id="btn-stop-demo" onclick="stopTrackingDemoRoute()" class="hidden px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold rounded-lg shadow-sm transition flex items-center">
-            <i class="fa-solid fa-stop mr-1.5"></i> Stop demo route
+          <button id="btn-stop-demo" onclick="stopTrackingDemoRoute()" class="hidden btn-danger text-xs" style="min-height: 40px;">
+            ${SVG_STOP}
+            <span>Stop demo route</span>
           </button>
-          <button id="btn-share-location" onclick="shareTrackingLocation('${activeOrder.id}')" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-lg shadow-sm transition flex items-center">
-            <i class="fa-solid fa-location-crosshairs mr-1.5"></i> Share my location
+          <button id="btn-share-location" onclick="shareTrackingLocation('${activeOrder.id}')" class="btn-secondary text-xs">
+            ${SVG_CROSSHAIR}
+            <span>Share my location</span>
           </button>
-          <span id="tracking-status-text" class="text-xs text-slate-500 ml-2">Click to broadcast location from Wakad to Baner (15 points).</span>
+          <span id="tracking-status-text" class="text-xs ml-1" style="color: var(--text-muted);">Broadcast transit location from Wakad to Baner (15 waypoints).</span>
         </div>
       `;
     } else if (isSeller) {
       controlsHtml = `
         <div class="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs">
-          <div id="tracking-status-text" class="text-emerald-700 font-semibold flex items-center">
-            <i class="fa-solid fa-satellite-dish mr-2 text-emerald-600 animate-pulse"></i>
-            Monitoring reseller transit: polling every 5 seconds...
+          <div id="tracking-status-text" class="flex items-center space-x-2">
+            <span class="status-chip"><span class="status-dot green"></span><span style="text-transform:none;color:#1F5A3D;font-weight:600;">Monitoring reseller transit (polling every 5s)...</span></span>
           </div>
-          <div class="text-slate-400 text-[11px]">Auto-updates live as buyer moves</div>
+          <div class="font-mono text-[11px]" style="color: var(--text-light);">Auto-updates as buyer moves</div>
         </div>
       `;
     } else {
       controlsHtml = `
-        <div class="text-xs text-slate-400">Viewing tracking mode.</div>
+        <div class="text-xs" style="color: var(--text-light);">Viewing tracking mode.</div>
       `;
     }
 
     panel.innerHTML = `
-      <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-3">
-        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
-          <div class="flex items-center space-x-2">
-            <div class="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center font-bold">
-              <i class="fa-solid fa-map-location-dot"></i>
+      <div class="paper-card space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-3 border-b pb-2.5" style="border-color: var(--border-card);">
+          <div class="flex items-center space-x-2.5">
+            <div class="w-8 h-8 rounded border flex items-center justify-center" style="background-color: var(--primary-green-light); border-color: var(--primary-green);">
+              ${SVG_MAP_PIN}
             </div>
             <div>
-              <div class="flex items-center space-x-2">
-                <h3 class="font-bold text-slate-900 text-sm">Live Transit Tracking: ${orderTitle}</h3>
-                <span class="px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wide bg-emerald-100 text-emerald-800 rounded-full">COLLECTED</span>
+              <div class="flex flex-wrap items-center gap-2">
+                <h3 class="font-serif font-bold text-sm" style="color: var(--text-ink); margin: 0;">Live Transit Tracking: ${orderTitle}</h3>
+                <span class="status-chip"><span class="status-dot green"></span>Collected</span>
               </div>
-              <div class="text-[11px] text-slate-500">
-                ${isBuyer ? '<span class="text-blue-600 font-medium">Buyer Mode</span> &bull; Broadcast transit location to seller' : '<span class="text-emerald-600 font-medium">Seller Mode</span> &bull; Live position polled every 5s'}
+              <div class="text-[11px] mt-0.5" style="color: var(--text-muted);">
+                ${isBuyer ? '<strong style="color:var(--text-ink);">Buyer Mode</strong> &bull; Broadcast transit location to seller' : '<strong style="color:var(--primary-green);">Seller Mode</strong> &bull; Live position polled every 5s'}
               </div>
             </div>
           </div>
           <div class="flex items-center space-x-2 text-xs">
-            <label for="trackingOrderSelect" class="text-slate-500 font-medium">Track Order:</label>
-            <select id="trackingOrderSelect" onchange="onTrackingOrderChanged(this.value)" class="border border-slate-300 rounded-lg px-2.5 py-1 text-xs focus:ring-2 focus:ring-emerald-500 focus:outline-none">
+            <label for="trackingOrderSelect" style="margin: 0; white-space: nowrap;">Track Order</label>
+            <select id="trackingOrderSelect" onchange="onTrackingOrderChanged(this.value)" style="min-height: 36px; width: auto;">
               ${orderOptions}
             </select>
           </div>
@@ -394,14 +414,12 @@
 
         ${controlsHtml}
 
-        <div id="tracking-leaflet-map" style="height: 380px; width: 100%; border-radius: 0.75rem; border: 1px solid #e2e8f0; margin-top: 0.5rem;" class="z-0"></div>
+        <div id="tracking-leaflet-map" style="height: 380px; width: 100%; border-radius: 4px; border: 1px solid #D8D1C2; margin-top: 0.5rem;" class="z-0"></div>
       </div>
     `;
 
-    // Initialize Map on Pune
     initMap("tracking-leaflet-map", 18.57, 73.77);
 
-    // If seller, poll immediately and schedule every 5 seconds
     if (isSeller) {
       pollSeller(activeOrder.id);
       sellerPollTimer = setInterval(() => {
@@ -410,17 +428,20 @@
     }
   }
 
-  // Hook into WasteConnect app lifecycles
   function hookAppEvents() {
     if (window.loadOrders) {
       const origLoadOrders = window.loadOrders;
       window.loadOrders = async function () {
         await origLoadOrders.apply(this, arguments);
         try {
-          const res = await api("/orders");
-          cachedOrders = res.data || [];
+          if (currentUser && token) {
+            const res = await api("/orders");
+            cachedOrders = res.data || [];
+          } else {
+            cachedOrders = [];
+          }
         } catch {
-          // ignore
+          cachedOrders = [];
         }
         renderTrackingUI();
       };
@@ -440,19 +461,40 @@
 
     if (window.demoLogin) {
       const origDemoLogin = window.demoLogin;
-      window.demoLogin = async function (email) {
-        clearTimers();
-        selectedOrderId = null;
-        cachedOrders = [];
+      window.demoLogin = async function () {
+        resetTrackingCache();
         await origDemoLogin.apply(this, arguments);
         if (window.currentTab === "myOrders") {
           renderTrackingUI();
         }
       };
     }
+
+    if (window.handleLogin) {
+      const origHandleLogin = window.handleLogin;
+      window.handleLogin = async function () {
+        resetTrackingCache();
+        await origHandleLogin.apply(this, arguments);
+      };
+    }
+
+    if (window.handleRegister) {
+      const origHandleRegister = window.handleRegister;
+      window.handleRegister = async function () {
+        resetTrackingCache();
+        await origHandleRegister.apply(this, arguments);
+      };
+    }
+
+    if (window.logout) {
+      const origLogout = window.logout;
+      window.logout = function () {
+        resetTrackingCache();
+        return origLogout.apply(this, arguments);
+      };
+    }
   }
 
-  // Initial setup on DOM ready
   if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", () => {
       hookAppEvents();

@@ -1,6 +1,7 @@
 from datetime import UTC, datetime
 from uuid import UUID
 
+from app.modules.auth.service import AuthService
 from app.modules.listings.models import Listing
 from app.modules.offers.models import Offer
 from app.modules.offers.schemas import OfferCreateRequest
@@ -17,6 +18,7 @@ class OfferService:
         listing_id: UUID,
         buyer_id: UUID,
         req: OfferCreateRequest,
+        buyer_role: str | None = None,
     ) -> Offer:
         listing = db.scalar(select(Listing).where(Listing.id == listing_id))
         if not listing:
@@ -52,6 +54,23 @@ class OfferService:
                     "detail": "Cannot make an offer on your own listing",
                 },
             )
+
+        if listing.category and listing.category.stream == "wet":
+            role = buyer_role
+            if role is None:
+                buyer = AuthService.get_user_by_id(db, buyer_id)
+                role = buyer.role if buyer else None
+            if role not in ("processor", "business"):
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail={
+                        "code": "WET_WASTE_PROCESSOR_ONLY",
+                        "detail": (
+                            "Offers on wet-waste listings are restricted to "
+                            "authorised processors and businesses"
+                        ),
+                    },
+                )
 
         offer = Offer(
             listing_id=listing_id,

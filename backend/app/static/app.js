@@ -142,7 +142,6 @@ async function initApp() {
       const res = await api("/me");
       currentUser = res.data;
       updateAuthUI();
-      loadNotifications();
     } catch {
       logout();
     }
@@ -150,6 +149,7 @@ async function initApp() {
     updateAuthUI();
   }
   loadListings();
+  loadQuickRateStrip();
 }
 
 // Load Categories
@@ -228,6 +228,7 @@ function updateAuthUI() {
     if (rPin) rPin.value = currentUser.pincode || "";
 
     loadNotifications();
+    updateNavBadges();
   } else {
     container.innerHTML = `
       <button onclick="openModal('loginModal')" class="h-9 px-3 py-1 text-xs font-medium text-[#1F2421] hover:bg-[#FAF7F0] border border-transparent rounded transition">Log In</button>
@@ -235,6 +236,50 @@ function updateAuthUI() {
     `;
     const notifBadge = document.getElementById("notifBadge");
     if (notifBadge) notifBadge.classList.add("hidden");
+    const offersBadge = document.getElementById("offersBadge");
+    if (offersBadge) offersBadge.classList.add("hidden");
+    const ordersBadge = document.getElementById("ordersBadge");
+    if (ordersBadge) ordersBadge.classList.add("hidden");
+  }
+}
+
+function syncOffersBadge(receivedOffers) {
+  const badge = document.getElementById("offersBadge");
+  if (!badge) return;
+  const pendingCount = (receivedOffers || []).filter((o) => o.status === "pending").length;
+  if (pendingCount > 0) {
+    badge.innerText = pendingCount;
+    badge.classList.remove("hidden");
+  } else {
+    badge.classList.add("hidden");
+  }
+}
+
+function syncOrdersBadge(orders) {
+  const badge = document.getElementById("ordersBadge");
+  if (!badge) return;
+  const activeCount = (orders || []).filter(
+    (o) => o.status !== "completed" && o.status !== "cancelled"
+  ).length;
+  if (activeCount > 0) {
+    badge.innerText = activeCount;
+    badge.classList.remove("hidden");
+  } else {
+    badge.classList.add("hidden");
+  }
+}
+
+async function updateNavBadges() {
+  if (!token || !currentUser) return;
+  try {
+    const [recRes, ordRes] = await Promise.all([
+      api("/offers/received"),
+      api("/orders")
+    ]);
+    syncOffersBadge(recRes.data);
+    syncOrdersBadge(ordRes.data);
+  } catch (err) {
+    console.error("Failed to update navigation badges:", err);
   }
 }
 
@@ -602,6 +647,7 @@ async function loadMyListingsAndOffers() {
     document.getElementById("myListingsCount").innerText = myListings.length;
     document.getElementById("receivedOffersCount").innerText = receivedOffers.length;
     document.getElementById("sentOffersCount").innerText = sentOffers.length;
+    syncOffersBadge(receivedOffers);
 
     // 1. Render my listings
     const lContainer = document.getElementById("myListingsContainer");
@@ -772,6 +818,7 @@ async function loadOrders() {
     const orders = res.data;
     const countEl = document.getElementById("ordersCount");
     if (countEl) countEl.innerText = orders.length;
+    syncOrdersBadge(orders);
 
     const container = document.getElementById("ordersContainer");
     if (!orders.length) {
@@ -972,6 +1019,31 @@ async function transitionOrder(orderId, targetStatus) {
   }
 }
 
+function renderQuickRateStrip(cards) {
+  const quickStrip = document.getElementById("quickRateStrip");
+  if (!quickStrip || !cards || !cards.length) return;
+  const activeCards = cards.filter((c) => c.listing_count > 0);
+  const displayCards = (activeCards.length >= 5 ? activeCards : cards).slice(0, 5);
+  quickStrip.innerHTML = displayCards.map((c) => {
+    const hasAvg = c.avg_price_per_kg !== null && c.avg_price_per_kg !== undefined;
+    return `
+      <div class="p-2 border border-[#D8D1C2] rounded bg-white">
+        <span class="block text-[11px] text-[#5C645E] truncate">${c.name}</span>
+        <span class="font-mono font-bold text-sm text-[#1F5A3D] tabular">${hasAvg ? formatMoney(c.avg_price_per_kg) + '/kg' : '---'}</span>
+      </div>
+    `;
+  }).join("");
+}
+
+async function loadQuickRateStrip() {
+  try {
+    const rateRes = await api("/stats/rate-card");
+    renderQuickRateStrip(rateRes.data);
+  } catch (err) {
+    console.error("Failed to load quick rate strip:", err);
+  }
+}
+
 // Rate Card & Impact Tab
 async function loadRateCardAndImpact() {
   try {
@@ -984,15 +1056,7 @@ async function loadRateCardAndImpact() {
     const impact = impactRes.data;
 
     // Dynamically update quickRateStrip on the home page with top 5 categories
-    const quickStrip = document.getElementById("quickRateStrip");
-    if (quickStrip && cards.length) {
-      quickStrip.innerHTML = cards.slice(0, 5).map((c) => `
-        <div class="p-2 border border-[#D8D1C2] rounded bg-white">
-          <span class="block text-[11px] text-[#5C645E] truncate">${c.name}</span>
-          <span class="font-mono font-bold text-sm text-[#1F5A3D] tabular">${c.avg_price_per_kg ? formatMoney(c.avg_price_per_kg) + '/kg' : '---'}</span>
-        </div>
-      `).join("");
-    }
+    renderQuickRateStrip(cards);
 
     // Render Impact metrics
     const statKg = document.getElementById("statTotalKg");
@@ -1021,10 +1085,10 @@ async function loadRateCardAndImpact() {
     const tableBody = document.getElementById("rateCardTableBody");
     if (tableBody) {
       tableBody.innerHTML = cards.map((c) => {
-        const minP = c.min_price_per_kg ? formatMoney(c.min_price_per_kg) : "---";
-        const avgP = c.avg_price_per_kg ? formatMoney(c.avg_price_per_kg) : "---";
-        const maxP = c.max_price_per_kg ? formatMoney(c.max_price_per_kg) : "---";
-        const totQty = c.total_quantity_kg ? formatWeight(c.total_quantity_kg, 1) : "0.0 kg";
+        const minP = c.min_price_per_kg !== null && c.min_price_per_kg !== undefined ? formatMoney(c.min_price_per_kg) : "---";
+        const avgP = c.avg_price_per_kg !== null && c.avg_price_per_kg !== undefined ? formatMoney(c.avg_price_per_kg) : "---";
+        const maxP = c.max_price_per_kg !== null && c.max_price_per_kg !== undefined ? formatMoney(c.max_price_per_kg) : "---";
+        const totQty = c.total_quantity_kg !== null && c.total_quantity_kg !== undefined ? formatWeight(c.total_quantity_kg, 1) : "0.0 kg";
 
         return `
           <tr class="hover:bg-[#FAF7F0] transition">

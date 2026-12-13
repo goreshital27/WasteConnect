@@ -8,7 +8,7 @@ from app.modules.listings.models import Listing
 from app.modules.listings.schemas import ListingCreateRequest
 from app.modules.matching.service import MatchingService
 from fastapi import HTTPException, status
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 
@@ -105,16 +105,22 @@ class ListingService:
         pincode: str | None = None,
         min_quantity: Decimal | None = None,
         status_filter: str | None = "open",
+        include_expired: bool = False,
     ) -> list[Listing]:
         stmt = select(Listing)
-        if status_filter:
-            stmt = stmt.where(Listing.status == status_filter)
+        effective_status = status_filter or "open"
+        stmt = stmt.where(Listing.status == effective_status)
+        if effective_status == "open" and not include_expired:
+            now = datetime.now(UTC)
+            stmt = stmt.where(or_(Listing.expires_at.is_(None), Listing.expires_at > now))
         if category_id:
             stmt = stmt.where(Listing.category_id == category_id)
-        if category_code:
-            stmt = stmt.join(Listing.category).where(WasteCategory.code == category_code.lower())
-        if stream:
-            stmt = stmt.join(Listing.category).where(WasteCategory.stream == stream.lower().strip())
+        if category_code or stream:
+            stmt = stmt.join(Listing.category)
+            if category_code:
+                stmt = stmt.where(WasteCategory.code == category_code.lower().strip())
+            if stream:
+                stmt = stmt.where(WasteCategory.stream == stream.lower().strip())
         if pincode:
             stmt = stmt.where(Listing.pincode == pincode.strip())
         if min_quantity is not None and min_quantity > 0:

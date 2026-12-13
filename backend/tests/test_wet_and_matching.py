@@ -224,6 +224,7 @@ def test_requirement_matching_and_notifications(
     data = notif_res.json()["data"]
     assert data["unread_count"] >= 1
     assert any("match" in n["message"].lower() for n in data["items"])
+    assert any("300.00 kg @ ₹24.00/kg" in n["message"] for n in data["items"])
 
     notif_id = data["items"][0]["id"]
 
@@ -234,3 +235,116 @@ def test_requirement_matching_and_notifications(
     )
     assert read_res.status_code == 200
     assert read_res.json()["data"]["read_at"] is not None
+
+
+def test_wet_listing_offer_restricted_to_processor_or_business(
+    client: TestClient, db_session: Session
+) -> None:
+    cat = WasteCategory(
+        code="wet_role_test",
+        name="Wet Food Role Test",
+        unit="kg",
+        stream="wet",
+        allows_zero_or_negative_price=True,
+        expiry_hours=24,
+        is_active=True,
+    )
+    db_session.add(cat)
+    db_session.commit()
+
+    token_seller = _register(client, "wet_seller_role@test.com", "business")
+    token_reseller = _register(client, "wet_reseller_role@test.com", "reseller")
+    token_individual = _register(client, "wet_indiv_role@test.com", "individual")
+    token_processor = _register(client, "wet_proc_role@test.com", "processor")
+    token_business = _register(client, "wet_biz_role@test.com", "business")
+
+    l_res = client.post(
+        "/listings",
+        json={
+            "category_id": str(cat.id),
+            "title": "Hotel Wet Kitchen Waste",
+            "quantity_kg": "100.0",
+            "price_per_kg": "0.00",
+            "area": "Baner",
+            "pincode": "411045",
+        },
+        headers={"Authorization": f"Bearer {token_seller}"},
+    )
+    assert l_res.status_code == 201
+    listing_id = l_res.json()["data"]["id"]
+
+    # Individual & Reseller are rejected with 403
+    for tok in (token_individual, token_reseller):
+        res_denied = client.post(
+            f"/listings/{listing_id}/offers",
+            json={"quantity_kg": "100.0", "price_per_kg": "0.00"},
+            headers={"Authorization": f"Bearer {tok}"},
+        )
+        assert res_denied.status_code == 403
+        assert res_denied.json()["code"] == "WET_WASTE_PROCESSOR_ONLY"
+
+    # Processor & Business are allowed
+    res_proc = client.post(
+        f"/listings/{listing_id}/offers",
+        json={"quantity_kg": "100.0", "price_per_kg": "0.00"},
+        headers={"Authorization": f"Bearer {token_processor}"},
+    )
+    assert res_proc.status_code == 201
+
+    res_biz = client.post(
+        f"/listings/{listing_id}/offers",
+        json={"quantity_kg": "100.0", "price_per_kg": "-1.00"},
+        headers={"Authorization": f"Bearer {token_business}"},
+    )
+    assert res_biz.status_code == 201
+
+
+def test_requirement_negative_price_rejected_for_dry_category(
+    client: TestClient, db_session: Session
+) -> None:
+    dry_cat = WasteCategory(
+        code="dry_req_price",
+        name="Dry Paper Req",
+        unit="kg",
+        stream="dry",
+        allows_zero_or_negative_price=False,
+        is_active=True,
+    )
+    wet_cat = WasteCategory(
+        code="wet_req_price",
+        name="Wet Bio Req",
+        unit="kg",
+        stream="wet",
+        allows_zero_or_negative_price=True,
+        expiry_hours=24,
+        is_active=True,
+    )
+    db_session.add_all([dry_cat, wet_cat])
+    db_session.commit()
+
+    token_buyer = _register(client, "req_price_buyer@test.com", "reseller")
+
+    res_neg = client.post(
+        "/requirements",
+        json={
+            "category_id": str(dry_cat.id),
+            "quantity_kg": "100.0",
+            "max_price_per_kg": "-5.00",
+            "pincode": "411057",
+        },
+        headers={"Authorization": f"Bearer {token_buyer}"},
+    )
+    assert res_neg.status_code == 400
+    assert res_neg.json()["code"] == "PRICE_MUST_BE_POSITIVE"
+
+    res_wet_neg = client.post(
+        "/requirements",
+        json={
+            "category_id": str(wet_cat.id),
+            "quantity_kg": "100.0",
+            "max_price_per_kg": "-1.00",
+            "pincode": "411057",
+        },
+        headers={"Authorization": f"Bearer {token_buyer}"},
+    )
+    assert res_wet_neg.status_code == 201
