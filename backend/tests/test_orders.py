@@ -82,19 +82,28 @@ def test_order_happy_path_and_weight_difference(client: TestClient, db_session: 
     order = get_res.json()["data"]
     assert order["status"] == "confirmed"
 
-    # 1. Record collection weight
+    # Seller reads pickup OTP
+    otp_res = client.get(
+        f"/orders/{order_id}/otp",
+        headers={"Authorization": f"Bearer {token_seller}"},
+    )
+    assert otp_res.status_code == 200
+    pickup_otp = otp_res.json()["data"]["pickup_otp"]
+
+    # 1. Record collection weight (seller records it!)
     w_col = client.post(
         f"/orders/{order_id}/weights",
         json={"stage": "collection", "weight_kg": "31.200"},
-        headers={"Authorization": f"Bearer {token_buyer}"},
+        headers={"Authorization": f"Bearer {token_seller}"},
     )
     assert w_col.status_code == 201
     assert w_col.json()["data"]["stage"] == "collection"
+    assert w_col.json()["data"]["recorded_by_id"]
 
-    # Advance to collected
+    # Advance to collected with OTP
     t_col = client.post(
         f"/orders/{order_id}/transition",
-        json={"target_status": "collected"},
+        json={"target_status": "collected", "pickup_otp": pickup_otp},
         headers={"Authorization": f"Bearer {token_buyer}"},
     )
     assert t_col.status_code == 200
@@ -127,13 +136,15 @@ def test_order_happy_path_and_weight_difference(client: TestClient, db_session: 
     final_order = t_comp.json()["data"]
     assert final_order["status"] == "completed"
 
-    # Verify weight difference (31.200 - 30.500 = 0.700 kg loss)
+    # Verify weight difference (31.200 - 30.500 = 0.700 kg loss, ~2.24% -> not disputed)
     assert float(final_order["collection_weight_kg"]) == 31.2
     assert float(final_order["delivery_weight_kg"]) == 30.5
     assert round(float(final_order["weight_difference_kg"]), 3) == 0.700
+    assert final_order["disputed"] is False
 
-    # Verify status history has 4 records (confirmed, collected, delivered, completed)
+    # Verify status history has 4 records with changed_by populated
     assert len(final_order["status_history"]) == 4
+    assert all(h["changed_by"] is not None for h in final_order["status_history"])
 
 
 def test_transition_validations_and_weight_enforcement(
@@ -169,17 +180,70 @@ def test_transition_validations_and_weight_enforcement(
     assert advance_no_weight.status_code == 400
     assert advance_no_weight.json()["code"] == "COLLECTION_WEIGHT_REQUIRED"
 
-    # Record collection weight, advance to collected
-    client.post(
+    # Record collection weight
+    w1 = client.post(
         f"/orders/{order_id}/weights",
         json={"stage": "collection", "weight_kg": "30.000"},
         headers={"Authorization": f"Bearer {token_buyer}"},
     )
-    client.post(
+    assert w1.status_code == 201
+
+    # Second write to same stage must be rejected -> 409 WEIGHT_ALREADY_RECORDED
+    w2 = client.post(
+        f"/orders/{order_id}/weights",
+        json={"stage": "collection", "weight_kg": "28.000"},
+        headers={"Authorization": f"Bearer {token_seller}"},
+    )
+    assert w2.status_code == 409
+    assert w2.json()["code"] == "WEIGHT_ALREADY_RECORDED"
+
+    # Buyer cannot view seller's pickup OTP -> 403 FORBIDDEN
+    buyer_otp = client.get(
+        f"/orders/{order_id}/otp",
+        headers={"Authorization": f"Bearer {token_buyer}"},
+    )
+    assert buyer_otp.status_code == 403
+
+    # Collection without OTP -> 400 PICKUP_OTP_REQUIRED
+    no_otp = client.post(
         f"/orders/{order_id}/transition",
         json={"target_status": "collected"},
         headers={"Authorization": f"Bearer {token_buyer}"},
     )
+    assert no_otp.status_code == 400
+    assert no_otp.json()["code"] == "PICKUP_OTP_REQUIRED"
+
+    # Get real OTP as seller for negative + positive tests
+    seller_otp = client.get(
+        f"/orders/{order_id}/otp",
+        headers={"Authorization": f"Bearer {token_seller}"},
+    ).json()["data"]["pickup_otp"]
+    bad_otp = "9999" if seller_otp != "9999" else "0000"
+
+    # Collection with wrong OTP -> 400 INVALID_PICKUP_OTP, status unchanged
+    wrong_otp = client.post(
+        f"/orders/{order_id}/transition",
+        json={"target_status": "collected", "pickup_otp": bad_otp},
+        headers={"Authorization": f"Bearer {token_buyer}"},
+    )
+    assert wrong_otp.status_code == 400
+    assert wrong_otp.json()["code"] == "INVALID_PICKUP_OTP"
+
+    # Collection with real OTP succeeds
+    t_col = client.post(
+        f"/orders/{order_id}/transition",
+        json={"target_status": "collected", "pickup_otp": seller_otp},
+        headers={"Authorization": f"Bearer {token_buyer}"},
+    )
+    assert t_col.status_code == 200
+
+    # OTP no longer visible once collected
+    otp_after = client.get(
+        f"/orders/{order_id}/otp",
+        headers={"Authorization": f"Bearer {token_seller}"},
+    )
+    assert otp_after.status_code == 400
+    assert otp_after.json()["code"] == "INVALID_STATE"
 
     # Advance to delivered WITHOUT delivery weight -> 400 DELIVERY_WEIGHT_REQUIRED
     advance_no_del_weight = client.post(
@@ -198,6 +262,42 @@ def test_transition_validations_and_weight_enforcement(
     )
     assert cancel_attempt.status_code == 400
     assert cancel_attempt.json()["code"] == "INVALID_STATE_TRANSITION"
+
+
+def test_weight_dispute_flag_over_five_percent(client: TestClient, db_session: Session) -> None:
+    token_seller, token_buyer, _, order_id = _setup_order(client, db_session)
+    pickup_otp = client.get(
+        f"/orders/{order_id}/otp",
+        headers={"Authorization": f"Bearer {token_seller}"},
+    ).json()["data"]["pickup_otp"]
+
+    # Record 100.000 kg at collection
+    client.post(
+        f"/orders/{order_id}/weights",
+        json={"stage": "collection", "weight_kg": "100.000"},
+        headers={"Authorization": f"Bearer {token_seller}"},
+    )
+    client.post(
+        f"/orders/{order_id}/transition",
+        json={"target_status": "collected", "pickup_otp": pickup_otp},
+        headers={"Authorization": f"Bearer {token_buyer}"},
+    )
+
+    # Record 90.000 kg at delivery (10% difference > 5% threshold)
+    client.post(
+        f"/orders/{order_id}/weights",
+        json={"stage": "delivery", "weight_kg": "90.000"},
+        headers={"Authorization": f"Bearer {token_buyer}"},
+    )
+    del_res = client.post(
+        f"/orders/{order_id}/transition",
+        json={"target_status": "delivered"},
+        headers={"Authorization": f"Bearer {token_buyer}"},
+    )
+    assert del_res.status_code == 200
+    data = del_res.json()["data"]
+    assert data["disputed"] is True
+    assert float(data["weight_difference_percent"]) == 10.00
 
 
 def test_order_cancellation_when_confirmed(client: TestClient, db_session: Session) -> None:

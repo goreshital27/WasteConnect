@@ -1,4 +1,5 @@
 import sys
+import uuid
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
@@ -8,7 +9,7 @@ backend_dir = Path(__file__).resolve().parent.parent / "backend"
 sys.path.insert(0, str(backend_dir))
 
 from app.core.database import get_session_factory  # noqa: E402
-from app.core.security import hash_password  # noqa: E402
+from app.core.security import encrypt_pickup_otp, hash_password  # noqa: E402
 from app.modules.auth.models import User  # noqa: E402
 from app.modules.catalog.models import WasteCategory  # noqa: E402
 from app.modules.listings.models import Listing  # noqa: E402
@@ -25,11 +26,13 @@ from app.modules.tracking.models import TrackingPosition  # noqa: E402
 from sqlalchemy import delete  # noqa: E402
 
 DEMO_PASSWORD = "Password123!"
+DEMO_PICKUP_OTP = "4821"
 
 
 def seed() -> None:
-    print("Pre-computing password hash...")
+    print("Pre-computing password and demo OTP hashes...")
     pw_hash = hash_password(DEMO_PASSWORD)
+    demo_otp_hash = hash_password(DEMO_PICKUP_OTP)
 
     session_factory = get_session_factory()
     db = session_factory()
@@ -635,11 +638,15 @@ def seed() -> None:
         db.add(offer1_rejected)
         db.flush()
 
+        order1_id = uuid.uuid4()
         order1 = Order(
+            id=order1_id,
             offer_id=offer1.id,
             seller_id=iron_listing.seller_id,
             buyer_id=offer1.buyer_id,
             status="confirmed",
+            pickup_otp_hash=demo_otp_hash,
+            pickup_otp_encrypted=encrypt_pickup_otp(DEMO_PICKUP_OTP, order1_id),
         )
         db.add(order1)
         db.flush()
@@ -669,6 +676,8 @@ def seed() -> None:
             seller_id=glass_listing.seller_id,
             buyer_id=offer2.buyer_id,
             status="collected",
+            pickup_otp_hash=demo_otp_hash,
+            pickup_otp_encrypted=None,
         )
         db.add(order2)
         db.flush()
@@ -688,7 +697,14 @@ def seed() -> None:
                 changed_by_id=offer2.buyer_id,
             )
         )
-        db.add(WeightRecord(order_id=order2.id, stage="collection", weight_kg=Decimal("51.200")))
+        db.add(
+            WeightRecord(
+                order_id=order2.id,
+                stage="collection",
+                weight_kg=Decimal("51.200"),
+                recorded_by_id=offer2.buyer_id,
+            )
+        )
 
         # Order 3: Delivered
         copper_listing = created_listings[8]
@@ -707,6 +723,8 @@ def seed() -> None:
             seller_id=copper_listing.seller_id,
             buyer_id=offer3.buyer_id,
             status="delivered",
+            pickup_otp_hash=demo_otp_hash,
+            pickup_otp_encrypted=None,
         )
         db.add(order3)
         db.flush()
@@ -734,10 +752,24 @@ def seed() -> None:
                 changed_by_id=offer3.buyer_id,
             )
         )
-        db.add(WeightRecord(order_id=order3.id, stage="collection", weight_kg=Decimal("14.300")))
-        db.add(WeightRecord(order_id=order3.id, stage="delivery", weight_kg=Decimal("13.950")))
+        db.add(
+            WeightRecord(
+                order_id=order3.id,
+                stage="collection",
+                weight_kg=Decimal("14.300"),
+                recorded_by_id=offer3.buyer_id,
+            )
+        )
+        db.add(
+            WeightRecord(
+                order_id=order3.id,
+                stage="delivery",
+                weight_kg=Decimal("13.950"),
+                recorded_by_id=offer3.buyer_id,
+            )
+        )
 
-        # Order 4: Completed
+        # Order 4: Completed (with >5% weight discrepancy for demo visibility)
         alu_listing = created_listings[11]
         offer4 = Offer(
             listing_id=alu_listing.id,
@@ -754,6 +786,8 @@ def seed() -> None:
             seller_id=alu_listing.seller_id,
             buyer_id=offer4.buyer_id,
             status="completed",
+            pickup_otp_hash=demo_otp_hash,
+            pickup_otp_encrypted=None,
         )
         db.add(order4)
         db.flush()
@@ -789,8 +823,22 @@ def seed() -> None:
                 changed_by_id=offer4.buyer_id,
             )
         )
-        db.add(WeightRecord(order_id=order4.id, stage="collection", weight_kg=Decimal("18.800")))
-        db.add(WeightRecord(order_id=order4.id, stage="delivery", weight_kg=Decimal("18.400")))
+        db.add(
+            WeightRecord(
+                order_id=order4.id,
+                stage="collection",
+                weight_kg=Decimal("18.800"),
+                recorded_by_id=offer4.buyer_id,
+            )
+        )
+        db.add(
+            WeightRecord(
+                order_id=order4.id,
+                stage="delivery",
+                weight_kg=Decimal("17.200"),
+                recorded_by_id=offer4.buyer_id,
+            )
+        )
 
         # Order 5: Completed
         hdpe_listing = created_listings[17]
@@ -809,6 +857,8 @@ def seed() -> None:
             seller_id=hdpe_listing.seller_id,
             buyer_id=offer5.buyer_id,
             status="completed",
+            pickup_otp_hash=demo_otp_hash,
+            pickup_otp_encrypted=None,
         )
         db.add(order5)
         db.flush()
@@ -844,8 +894,22 @@ def seed() -> None:
                 changed_by_id=offer5.buyer_id,
             )
         )
-        db.add(WeightRecord(order_id=order5.id, stage="collection", weight_kg=Decimal("302.000")))
-        db.add(WeightRecord(order_id=order5.id, stage="delivery", weight_kg=Decimal("298.500")))
+        db.add(
+            WeightRecord(
+                order_id=order5.id,
+                stage="collection",
+                weight_kg=Decimal("302.000"),
+                recorded_by_id=offer5.buyer_id,
+            )
+        )
+        db.add(
+            WeightRecord(
+                order_id=order5.id,
+                stage="delivery",
+                weight_kg=Decimal("298.500"),
+                recorded_by_id=offer5.buyer_id,
+            )
+        )
 
         # Pending offers
         db.add(
@@ -906,6 +970,9 @@ def seed() -> None:
         for name, email, _phone, role, area, pincode in users_data:
             print(f"[{role.upper():11s}] {name:24s} | {email:28s} | {area} ({pincode})")
         print("-" * 75)
+        print(
+            f"Demo Pickup OTP (Confirmed Order #{str(order1.id)[:8]}): {DEMO_PICKUP_OTP}"
+        )
 
     finally:
         db.close()

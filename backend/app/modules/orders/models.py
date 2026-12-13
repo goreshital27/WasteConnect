@@ -43,6 +43,8 @@ class Order(Base, UUIDPrimaryKeyMixin, TimestampMixin):
         index=True,
     )
     status: Mapped[str] = mapped_column(String(20), default="confirmed", nullable=False)
+    pickup_otp_hash: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    pickup_otp_encrypted: Mapped[str | None] = mapped_column(String(255), nullable=True)
 
     offer: Mapped[Offer] = relationship("Offer", lazy="joined")
     seller: Mapped[User] = relationship("User", foreign_keys=[seller_id], lazy="joined")
@@ -104,5 +106,11 @@ class WeightRecord(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     )
     stage: Mapped[str] = mapped_column(String(20), nullable=False)
     weight_kg: Mapped[Decimal] = mapped_column(Numeric(12, 3), nullable=False)
+    recorded_by_id: Mapped[UUID] = mapped_column(
+        ForeignKey("users.id"),
+        nullable=False,
+        index=True,
+    )
 
     order: Mapped[Order] = relationship("Order", back_populates="weight_records")
+    recorded_by: Mapped[User] = relationship("User", lazy="joined")

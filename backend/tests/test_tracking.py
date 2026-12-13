@@ -1,7 +1,11 @@
 from decimal import Decimal
 from uuid import UUID
 
-from app.core.security import create_access_token, hash_password
+from app.core.security import (
+    create_access_token,
+    encrypt_pickup_otp,
+    hash_password,
+)
 from app.modules.auth.models import User
 from app.modules.catalog.models import WasteCategory
 from app.modules.listings.models import Listing
@@ -63,11 +67,18 @@ def _setup_order(client: TestClient, db: Session) -> tuple[str, str, str, str]:
     db.add(offer)
     db.flush()
 
+    import uuid
+
+    order_id_uuid = uuid.uuid4()
+    demo_otp = "1234"
     order = Order(
+        id=order_id_uuid,
         offer_id=offer.id,
         seller_id=seller.id,
         buyer_id=buyer.id,
         status="confirmed",
+        pickup_otp_hash=hash_password(demo_otp),
+        pickup_otp_encrypted=encrypt_pickup_otp(demo_otp, order_id_uuid),
     )
     db.add(order)
     db.commit()
@@ -91,7 +102,7 @@ def test_buyer_can_post_and_seller_can_read(client: TestClient, db_session: Sess
 
     trans_res = client.post(
         f"/orders/{order_id}/transition",
-        json={"target_status": "collected"},
+        json={"target_status": "collected", "pickup_otp": "1234"},
         headers={"Authorization": f"Bearer {token_buyer}"},
     )
     assert trans_res.status_code == 200
@@ -154,7 +165,7 @@ def test_stranger_gets_403(client: TestClient, db_session: Session) -> None:
     )
     client.post(
         f"/orders/{order_id}/transition",
-        json={"target_status": "collected"},
+        json={"target_status": "collected", "pickup_otp": "1234"},
         headers={"Authorization": f"Bearer {token_buyer}"},
     )
 
@@ -229,7 +240,7 @@ def test_posting_rejected_when_order_not_collected(
     )
     client.post(
         f"/orders/{order_id}/transition",
-        json={"target_status": "collected"},
+        json={"target_status": "collected", "pickup_otp": "1234"},
         headers={"Authorization": f"Bearer {token_buyer}"},
     )
     client.post(

@@ -55,6 +55,26 @@ def get_order(
     }
 
 
+@router.get(
+    "/orders/{order_id}/otp",
+    status_code=status.HTTP_200_OK,
+    response_model=dict[str, Any],
+)
+def get_order_pickup_otp(
+    order_id: UUID,
+    current_user: Annotated[User, Depends(get_current_user)],
+    db: Annotated[Session, Depends(get_db)],
+) -> dict[str, Any]:
+    otp = OrderService.get_pickup_otp(db, order_id, current_user.id)
+    return {
+        "code": "SUCCESS",
+        "data": {
+            "order_id": str(order_id),
+            "pickup_otp": otp,
+        },
+    }
+
+
 @router.post(
     "/orders/{order_id}/weights",
     status_code=status.HTTP_201_CREATED,
@@ -84,7 +104,9 @@ def transition_order(
     current_user: Annotated[User, Depends(get_current_user)],
     db: Annotated[Session, Depends(get_db)],
 ) -> dict[str, Any]:
-    order = OrderService.transition_order_status(db, order_id, current_user.id, req.target_status)
+    order = OrderService.transition_order_status(
+        db, order_id, current_user.id, req.target_status, pickup_otp=req.pickup_otp
+    )
     enriched = OrderService.enrich_order_dict(order)
     return {
         "code": "SUCCESS",

@@ -4,7 +4,7 @@ from uuid import UUID
 
 from app.modules.listings.schemas import SellerSummary
 from app.modules.offers.schemas import OfferResponse
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import AliasChoices, BaseModel, ConfigDict, Field
 
 
 class WeightRecordCreateRequest(BaseModel):
@@ -19,6 +19,8 @@ class WeightRecordResponse(BaseModel):
     order_id: UUID
     stage: str
     weight_kg: Decimal
+    recorded_by_id: UUID
+    recorded_by: SellerSummary | None = None
     created_at: datetime
 
 
@@ -30,11 +32,16 @@ class OrderStatusHistoryResponse(BaseModel):
     from_status: str | None
     to_status: str
     changed_by_id: UUID
+    changed_by: SellerSummary | None = None
     created_at: datetime
 
 
 class OrderStatusTransitionRequest(BaseModel):
     target_status: str = Field(..., pattern="^(collected|delivered|completed|cancelled)$")
+    pickup_otp: str | None = Field(
+        default=None,
+        validation_alias=AliasChoices("pickup_otp", "otp"),
+    )
 
 
 class OrderResponse(BaseModel):
@@ -54,3 +61,5 @@ class OrderResponse(BaseModel):
     collection_weight_kg: Decimal | None = None
     delivery_weight_kg: Decimal | None = None
     weight_difference_kg: Decimal | None = None
+    weight_difference_percent: Decimal | None = None
+    disputed: bool = False

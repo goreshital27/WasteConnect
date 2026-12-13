@@ -1,7 +1,8 @@
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 from uuid import UUID
 
+from app.core.security import decrypt_pickup_otp, verify_password
 from app.modules.orders.models import Order, OrderStatusHistory, WeightRecord
 from app.modules.orders.schemas import WeightRecordCreateRequest
 from fastapi import HTTPException, status
@@ -85,7 +86,7 @@ class OrderService:
                 },
             )
 
-        # Check existing record for this stage
+        # Check existing record for this stage (one write per stage only)
         existing = db.scalar(
             select(WeightRecord).where(
                 WeightRecord.order_id == order_id,
@@ -93,15 +94,22 @@ class OrderService:
             )
         )
         if existing:
-            existing.weight_kg = req.weight_kg
-            db.commit()
-            db.refresh(existing)
-            return existing
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail={
+                    "code": "WEIGHT_ALREADY_RECORDED",
+                    "detail": (
+                        f"Weight for '{req.stage}' stage has already been recorded "
+                        "and cannot be overwritten"
+                    ),
+                },
+            )
 
         record = WeightRecord(
             order_id=order_id,
             stage=req.stage,
             weight_kg=req.weight_kg,
+            recorded_by_id=user_id,
         )
         db.add(record)
         db.commit()
@@ -109,11 +117,44 @@ class OrderService:
         return record
 
     @staticmethod
+    def get_pickup_otp(db: Session, order_id: UUID, user_id: UUID) -> str:
+        order = OrderService.get_order_by_id(db, order_id, user_id)
+        if order.seller_id != user_id:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail={
+                    "code": "FORBIDDEN",
+                    "detail": "Only the seller of this order can view the pickup OTP",
+                },
+            )
+        if order.status != "confirmed":
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail={
+                    "code": "INVALID_STATE",
+                    "detail": "Pickup OTP is only visible while the order is confirmed",
+                },
+            )
+        if not order.pickup_otp_encrypted:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail={"code": "OTP_NOT_FOUND", "detail": "Pickup OTP is not available"},
+            )
+        otp = decrypt_pickup_otp(order.pickup_otp_encrypted, order.id)
+        if not otp:
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail={"code": "OTP_ERROR", "detail": "Could not retrieve pickup OTP"},
+            )
+        return otp
+
+    @staticmethod
     def transition_order_status(
         db: Session,
         order_id: UUID,
         user_id: UUID,
         target_status: str,
+        pickup_otp: str | None = None,
     ) -> Order:
         order = OrderService.get_order_by_id(db, order_id, user_id)
 
@@ -154,6 +195,23 @@ class OrderService:
                         ),
                     },
                 )
+            otp_code = (pickup_otp or "").strip()
+            if not otp_code:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail={
+                        "code": "PICKUP_OTP_REQUIRED",
+                        "detail": "4-digit pickup OTP from seller is required to mark collected",
+                    },
+                )
+            if not order.pickup_otp_hash or not verify_password(otp_code, order.pickup_otp_hash):
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail={
+                        "code": "INVALID_PICKUP_OTP",
+                        "detail": "Invalid pickup OTP code",
+                    },
+                )
 
         if target_status == "delivered":
             has_delivery_weight = any(w.stage == "delivery" for w in order.weight_records)
@@ -166,8 +224,10 @@ class OrderService:
                     },
                 )
 
-        # Apply transition
+        # Apply transition and clear recoverable OTP once past confirmed
         order.status = target_status
+        if target_status in ("collected", "cancelled"):
+            order.pickup_otp_encrypted = None
 
         history = OrderStatusHistory(
             order_id=order.id,
@@ -183,7 +243,7 @@ class OrderService:
 
     @staticmethod
     def enrich_order_dict(order: Order) -> dict[str, Any]:
-        """Compute collection weight, delivery weight, and difference."""
+        """Compute collection weight, delivery weight, difference, and >5% dispute flag."""
         collection_w: Decimal | None = None
         delivery_w: Decimal | None = None
         for w in order.weight_records:
@@ -193,8 +253,16 @@ class OrderService:
                 delivery_w = w.weight_kg
 
         diff_kg: Decimal | None = None
+        diff_pct: Decimal | None = None
+        disputed = False
         if collection_w is not None and delivery_w is not None:
             diff_kg = collection_w - delivery_w
+            if collection_w > Decimal("0"):
+                abs_diff = abs(diff_kg)
+                diff_pct = (abs_diff * Decimal("100") / collection_w).quantize(
+                    Decimal("0.01"), rounding=ROUND_HALF_UP
+                )
+                disputed = (abs_diff * Decimal("100")) > (Decimal("5") * collection_w)
 
         data = {
             "id": order.id,
@@ -211,5 +279,7 @@ class OrderService:
             "collection_weight_kg": collection_w,
             "delivery_weight_kg": delivery_w,
             "weight_difference_kg": diff_kg,
+            "weight_difference_percent": diff_pct,
+            "disputed": disputed,
         }
         return data

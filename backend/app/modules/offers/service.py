@@ -1,6 +1,8 @@
+import uuid
 from datetime import UTC, datetime
 from uuid import UUID
 
+from app.core.security import encrypt_pickup_otp, generate_pickup_otp, hash_password
 from app.modules.auth.service import AuthService
 from app.modules.listings.models import Listing
 from app.modules.offers.models import Offer
@@ -154,12 +156,17 @@ class OfferService:
             .values(status="rejected")
         )
 
-        # Create confirmed order
+        # Create confirmed order with hashed & encrypted 4-digit pickup OTP
+        order_id = uuid.uuid4()
+        pickup_otp = generate_pickup_otp()
         order = Order(
+            id=order_id,
             offer_id=offer.id,
             seller_id=offer.listing.seller_id,
             buyer_id=offer.buyer_id,
             status="confirmed",
+            pickup_otp_hash=hash_password(pickup_otp),
+            pickup_otp_encrypted=encrypt_pickup_otp(pickup_otp, order_id),
         )
         db.add(order)
         db.flush()

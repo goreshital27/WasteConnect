@@ -466,7 +466,11 @@ function renderListings() {
 
         <!-- Title & Human Wet Waste Note -->
         <div>
-          <h3 class="font-serif font-bold text-base text-[#1F2421]">${l.title}</h3>
+          <h3 class="font-serif font-bold text-base text-[#1F2421]">
+            <button type="button" onclick="openListingDetailModal('${l.id}')" class="text-left hover:text-[#1F5A3D] hover:underline focus:outline-none">
+              ${l.title}
+            </button>
+          </h3>
           ${isWet ? `
             <div class="mt-2 py-1.5 px-2.5 bg-[#FAF7F0] border border-[#D99A1E]/40 rounded text-[11px] text-[#1F2421] flex items-center space-x-1.5">
               <span class="status-dot marigold"></span>
@@ -502,19 +506,125 @@ function renderListings() {
             <span>Seller: <strong class="text-[#1F2421]">${l.seller.name}</strong> (<span class="capitalize">${l.seller.role}</span>)</span>
           </div>
 
-          <div>
+          <div class="flex items-center space-x-2">
             ${
               isOwner
                 ? `<span class="status-chip"><span class="status-dot grey"></span>Your listing</span>`
                 : isExpired
-                ? `<button disabled class="btn-secondary text-xs opacity-60 cursor-not-allowed">Expired</button>`
-                : `<button onclick="openOfferModal('${l.id}')" class="btn-primary text-xs py-1.5 px-3">Make an offer</button>`
+                ? `<span class="status-chip"><span class="status-dot red"></span>Expired</span>`
+                : ''
             }
+            <button onclick="openListingDetailModal('${l.id}')" class="btn-secondary text-xs py-1.5 px-3">View details</button>
           </div>
         </div>
       </div>
     `;
   }).join("");
+}
+
+let activeDetailListing = null;
+
+// Listing Detail Modal (GET /listings/{id})
+async function openListingDetailModal(listingId) {
+  const container = document.getElementById("listingDetailContent");
+  if (!container) return;
+  container.innerHTML = `<div class="p-4 text-center text-[#7E8780] font-mono">Loading lot details...</div>`;
+  openModal("listingDetailModal");
+
+  try {
+    const res = await api(`/listings/${listingId}`);
+    const l = res.data;
+    activeDetailListing = l;
+
+    const isOwner = currentUser && l.seller_id === currentUser.id;
+    const isWet = l.category?.stream === "wet";
+    const isExpired = l.is_expired || l.status !== "open";
+    const estTotal = Number(l.quantity_kg) * Number(l.price_per_kg);
+    const createdStr = new Date(l.created_at).toLocaleString("en-IN", {
+      dateStyle: "medium",
+      timeStyle: "short"
+    });
+    const expiresStr = l.expires_at
+      ? new Date(l.expires_at).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })
+      : null;
+
+    let priceDisplay = `${formatMoney(l.price_per_kg)}/kg`;
+    if (Number(l.price_per_kg) < 0) {
+      priceDisplay = `${formatMoney(l.price_per_kg)}/kg (Disposal Fee)`;
+    } else if (Number(l.price_per_kg) === 0) {
+      priceDisplay = `₹0.00/kg (Free Disposal)`;
+    }
+
+    container.innerHTML = `
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex flex-wrap items-center gap-1.5">
+          <span class="status-chip">
+            <span class="status-dot ${isWet ? 'marigold' : 'green'}"></span>
+            ${l.category.name} (${l.category.stream.toUpperCase()})
+          </span>
+          <span class="status-chip">
+            <span class="status-dot ${l.is_expired ? 'red' : l.status === 'open' ? 'green' : 'grey'}"></span>
+            ${l.is_expired ? 'Expired' : l.status}
+          </span>
+          ${(l.matches_count || 0) > 0 ? `
+            <span class="status-chip"><span class="status-dot marigold"></span>${l.matches_count} Match${l.matches_count > 1 ? 'es' : ''}</span>
+          ` : ''}
+        </div>
+        <span class="text-[11px] font-mono text-[#7E8780]">Posted ${createdStr}</span>
+      </div>
+
+      <div>
+        <h4 class="font-serif font-bold text-lg text-[#1F2421]">${l.title}</h4>
+        ${isWet ? `
+          <div class="mt-2 py-1.5 px-2.5 bg-[#FBF4E6] border border-[#E8BF68] rounded text-[11px] text-[#1F2421] flex items-center space-x-1.5">
+            <span class="status-dot marigold"></span>
+            <span>Wet waste is handled by authorised processors only.</span>
+          </div>
+        ` : ''}
+      </div>
+
+      <div class="grid grid-cols-2 gap-2.5 bg-[#FAF7F0] border border-[#D8D1C2] rounded p-3">
+        <div>
+          <span class="text-[10px] uppercase font-mono text-[#5C645E] block">Quantity</span>
+          <span class="font-mono font-bold text-sm text-[#1F2421] tabular">${formatWeight(l.quantity_kg, 3)}</span>
+        </div>
+        <div>
+          <span class="text-[10px] uppercase font-mono text-[#5C645E] block">Asking Rate</span>
+          <span class="font-mono font-bold text-sm text-[#1F5A3D] tabular">${priceDisplay}</span>
+        </div>
+        <div>
+          <span class="text-[10px] uppercase font-mono text-[#5C645E] block">Est. Contract Total</span>
+          <span class="font-mono font-bold text-sm text-[#1F2421] tabular">${formatMoney(estTotal)}</span>
+        </div>
+        <div>
+          <span class="text-[10px] uppercase font-mono text-[#5C645E] block">Terms</span>
+          <span class="font-medium text-[#1F2421]">${l.is_negotiable ? 'Negotiable' : 'Fixed Rate'}</span>
+        </div>
+      </div>
+
+      <div class="border border-[#D8D1C2] rounded p-3 space-y-1 bg-white">
+        <div class="font-mono text-[10px] uppercase text-[#5C645E]">Seller & Pickup Locality</div>
+        <div class="text-xs text-[#1F2421]">
+          <strong>${l.seller.name}</strong> (<span class="capitalize">${l.seller.role}</span>) &bull; Phone: <span class="font-mono">${l.seller.phone}</span>
+        </div>
+        <div class="text-xs text-[#5C645E]">Area: <strong class="text-[#1F2421]">${l.area}</strong> &bull; Pincode: <strong class="font-mono text-[#1F2421]">${l.pincode}</strong></div>
+        ${expiresStr ? `<div class="text-[11px] font-mono text-[#5C645E]">Expires: ${expiresStr}</div>` : ''}
+      </div>
+
+      <div class="flex items-center justify-end space-x-2 pt-2 border-t border-[#D8D1C2]">
+        <button type="button" onclick="closeModal('listingDetailModal')" class="btn-secondary text-xs">Close</button>
+        ${
+          isOwner
+            ? `<span class="status-chip"><span class="status-dot grey"></span>Your listing</span>`
+            : isExpired
+            ? `<button disabled class="btn-secondary text-xs opacity-60 cursor-not-allowed">Unavailable / Expired</button>`
+            : `<button type="button" onclick="closeModal('listingDetailModal'); openOfferModal('${l.id}')" class="btn-primary text-xs">Make an offer</button>`
+        }
+      </div>
+    `;
+  } catch (err) {
+    container.innerHTML = `<div class="p-4 text-center text-[#A23B2A] text-xs">Could not load listing details.</div>`;
+  }
 }
 
 // Make Offer Modal Flow
@@ -525,7 +635,9 @@ function openOfferModal(listingId) {
     return;
   }
 
-  const listing = listings.find((x) => x.id === listingId);
+  const listing =
+    (activeDetailListing && activeDetailListing.id === listingId ? activeDetailListing : null) ||
+    listings.find((x) => x.id === listingId);
   if (!listing) return;
 
   if (listing.seller_id === currentUser.id) {
@@ -867,13 +979,64 @@ async function loadOrders() {
         </div>
       `;
 
-      // Weight Slip & difference calculation
+      // Weight Slip & difference calculation + >5% dispute warning
+      const colRec = (o.weight_records || []).find((w) => w.stage === "collection");
+      const delRec = (o.weight_records || []).find((w) => w.stage === "delivery");
       const hasCol = o.collection_weight_kg !== null;
       const hasDel = o.delivery_weight_kg !== null;
       const hasDiff = o.weight_difference_kg !== null;
       const diffVal = hasDiff ? Number(o.weight_difference_kg).toFixed(3) : null;
+      const diffPctStr =
+        o.weight_difference_percent !== null && o.weight_difference_percent !== undefined
+          ? `${Number(o.weight_difference_percent).toFixed(2)}%`
+          : null;
 
       const totalContract = Number(o.offer.quantity_kg) * Number(o.offer.price_per_kg);
+
+      // Status History Timeline
+      const historyItems = o.status_history || [];
+      const historyHtml = historyItems.length ? `
+        <div class="border border-[#D8D1C2] rounded p-3 bg-[#FAF7F0] space-y-2">
+          <div class="font-mono text-[10px] uppercase font-semibold text-[#5C645E] tracking-wider">Order Status Timeline</div>
+          <div class="space-y-1.5">
+            ${historyItems.map((h) => {
+              const ts = new Date(h.created_at).toLocaleString("en-IN", {
+                day: "numeric",
+                month: "short",
+                hour: "2-digit",
+                minute: "2-digit"
+              });
+              const actor = h.changed_by
+                ? `${h.changed_by.name} (${h.changed_by.role})`
+                : `User ${String(h.changed_by_id).substring(0, 8)}`;
+              const label = h.from_status
+                ? `${h.from_status.toUpperCase()} &rarr; ${h.to_status.toUpperCase()}`
+                : `${h.to_status.toUpperCase()}`;
+              const dotClass =
+                h.to_status === "completed"
+                  ? "green"
+                  : h.to_status === "cancelled"
+                  ? "red"
+                  : h.to_status === "confirmed"
+                  ? "marigold"
+                  : "blue";
+              return `
+                <div class="flex flex-wrap items-center justify-between gap-2 text-xs border-l-2 border-[#D8D1C2] pl-2.5 py-0.5">
+                  <div class="flex items-center space-x-2">
+                    <span class="status-dot ${dotClass}"></span>
+                    <span class="font-mono font-semibold text-[#1F2421]">${label}</span>
+                    <span class="text-[#5C645E]">by <strong class="text-[#1F2421]">${actor}</strong></span>
+                  </div>
+                  <span class="font-mono text-[11px] text-[#7E8780] tabular">${ts}</span>
+                </div>
+              `;
+            }).join("")}
+          </div>
+        </div>
+      ` : '';
+
+      const canRecordCol = !isCancelled && o.status === "confirmed" && !hasCol;
+      const canRecordDel = !isCancelled && o.status === "collected" && !hasDel;
 
       return `
         <div class="paper-card space-y-3.5">
@@ -903,6 +1066,18 @@ async function loadOrders() {
             </div>
           </div>
 
+          ${
+            isSeller && o.status === "confirmed" ? `
+              <div class="p-3 rounded border border-[#E8BF68] bg-[#FBF4E6] flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div>
+                  <span class="font-semibold text-[#1F2421] block">Pickup Verification Code (Share with buyer at pickup)</span>
+                  <span class="text-[11px] text-[#5C645E]">Buyer must enter this 4-digit code to mark the order collected.</span>
+                </div>
+                <span id="seller-otp-${o.id}" class="font-mono font-bold text-lg tracking-widest px-3 py-1 bg-white border border-[#D8D1C2] rounded text-[#1F2421] tabular">----</span>
+              </div>
+            ` : ''
+          }
+
           <!-- Dharamkanta Weighing Slip Section -->
           <div class="weighing-slip">
             <div class="weighing-slip-header">
@@ -910,67 +1085,114 @@ async function loadOrders() {
               <span>Slip ID: WS-${o.id.substring(0, 6).toUpperCase()}</span>
             </div>
             <div class="weighing-slip-row">
-              <span>1. Collection Weight (Origin):</span>
+              <span>1. Collection Weight${colRec?.recorded_by ? ` (by ${colRec.recorded_by.name})` : ''}:</span>
               <span class="font-bold tabular">${hasCol ? formatWeight(o.collection_weight_kg, 3) : '--- PENDING SCALE ENTRY ---'}</span>
             </div>
             <div class="weighing-slip-row">
-              <span>2. Delivery Weight (Destination):</span>
+              <span>2. Delivery Weight${delRec?.recorded_by ? ` (by ${delRec.recorded_by.name})` : ''}:</span>
               <span class="font-bold tabular">${hasDel ? formatWeight(o.delivery_weight_kg, 3) : '--- PENDING SCALE ENTRY ---'}</span>
             </div>
             ${hasDiff ? `
               <div class="weighing-slip-row divider">
                 <span class="font-bold">Stage Weight Difference:</span>
-                <span class="font-bold tabular ${Number(diffVal) > 0 ? 'text-[#D99A1E]' : ''}">
-                  ${diffVal} kg ${Number(diffVal) > 0 ? '(Handling Loss / Variance)' : ''}
+                <span class="font-bold tabular ${o.disputed ? 'text-[#A23B2A]' : Number(diffVal) > 0 ? 'text-[#D99A1E]' : ''}">
+                  ${diffVal} kg${diffPctStr ? ` (${diffPctStr})` : ''} ${Number(diffVal) > 0 ? '(Variance)' : ''}
                 </span>
+              </div>
+            ` : ''}
+            ${o.disputed ? `
+              <div class="mt-2 p-2.5 rounded border border-[#A23B2A] bg-[#FBEBE8] text-[#A23B2A] text-xs font-sans">
+                <div class="font-bold flex items-center space-x-1.5">
+                  <span class="status-dot red"></span>
+                  <span>Weight Discrepancy Warning (&gt; 5% variance)</span>
+                </div>
+                <div class="mt-1">
+                  Collection weight (<strong class="font-mono tabular">${formatWeight(o.collection_weight_kg, 3)}</strong>) vs Delivery weight (<strong class="font-mono tabular">${formatWeight(o.delivery_weight_kg, 3)}</strong>) differs by <strong class="font-mono tabular">${diffPctStr}</strong>. Please review both scale slips.
+                </div>
               </div>
             ` : ''}
           </div>
 
-          <!-- Buyer Status Controls -->
+          <!-- Status History Timeline -->
+          ${historyHtml}
+
+          <!-- Controls (Weight recording for either party once per stage + Buyer transition controls) -->
           ${
-            isBuyer && !isCancelled && o.status !== "completed" ? `
+            !isCancelled && o.status !== "completed" ? `
               <div class="pt-2 flex flex-wrap items-center justify-end gap-2 border-t border-[#D8D1C2]">
                 ${
-                  o.status === "confirmed" ? `
+                  canRecordCol ? `
                     <button onclick="openWeightModal('${o.id}', 'collection')" class="btn-secondary text-xs">
                       Record collection weight
                     </button>
-                    <button onclick="transitionOrder('${o.id}', 'collected')" class="btn-primary text-xs">
-                      Mark as Collected &rarr;
+                  ` : ''
+                }
+                ${
+                  canRecordDel ? `
+                    <button onclick="openWeightModal('${o.id}', 'delivery')" class="btn-secondary text-xs">
+                      Record delivery weight
                     </button>
+                  ` : ''
+                }
+                ${
+                  isBuyer && o.status === "confirmed" ? `
+                    <div class="flex items-center space-x-1.5">
+                      <label for="pickupOtp-${o.id}" style="margin:0;" class="sr-only">Pickup Code</label>
+                      <input type="text" id="pickupOtp-${o.id}" maxlength="4" inputmode="numeric" placeholder="4-digit code" class="font-mono text-center" style="width: 118px; min-height: 40px;">
+                      <button onclick="transitionOrder('${o.id}', 'collected')" class="btn-primary text-xs">
+                        Mark as Collected &rarr;
+                      </button>
+                    </div>
                     <button onclick="transitionOrder('${o.id}', 'cancelled')" class="btn-danger text-xs">
                       Cancel order
                     </button>
                   ` : ''
                 }
                 ${
-                  o.status === "collected" ? `
-                    <button onclick="openWeightModal('${o.id}', 'delivery')" class="btn-secondary text-xs">
-                      Record delivery weight
-                    </button>
+                  isBuyer && o.status === "collected" ? `
                     <button onclick="transitionOrder('${o.id}', 'delivered')" class="btn-primary text-xs">
                       Mark as Delivered &rarr;
                     </button>
                   ` : ''
                 }
                 ${
-                  o.status === "delivered" ? `
+                  isBuyer && o.status === "delivered" ? `
                     <button onclick="transitionOrder('${o.id}', 'completed')" class="btn-primary text-xs">
                       Complete order
                     </button>
                   ` : ''
                 }
+                ${
+                  !isBuyer && !canRecordCol && !canRecordDel ? `
+                    <span class="text-xs text-[#7E8780]">Status advances controlled by the buyer.</span>
+                  ` : ''
+                }
               </div>
             ` : `
               <div class="pt-2 text-right text-xs text-[#7E8780] border-t border-[#D8D1C2]">
-                ${isCancelled ? 'Order cancelled.' : o.status === 'completed' ? 'Order finalized and closed.' : 'Status advances controlled by the buyer.'}
+                ${isCancelled ? 'Order cancelled.' : 'Order finalized and closed.'}
               </div>
             `
           }
         </div>
       `;
     }).join("");
+
+    // Fetch seller pickup OTPs for confirmed orders where currentUser is seller
+    const confirmedSellerOrders = orders.filter(
+      (o) => o.seller_id === currentUser.id && o.status === "confirmed"
+    );
+    confirmedSellerOrders.forEach(async (o) => {
+      try {
+        const otpRes = await api(`/orders/${o.id}/otp`);
+        const el = document.getElementById(`seller-otp-${o.id}`);
+        if (el && otpRes?.data?.pickup_otp) {
+          el.innerText = otpRes.data.pickup_otp;
+        }
+      } catch {
+        // Ignore if status changed concurrently
+      }
+    });
   } catch (err) {
     console.error(err);
   }
@@ -1007,10 +1229,22 @@ async function handleRecordWeight(e) {
 
 // Order Status Transition
 async function transitionOrder(orderId, targetStatus) {
+  const payload = { target_status: targetStatus };
+  if (targetStatus === "collected") {
+    const otpInput = document.getElementById(`pickupOtp-${orderId}`);
+    const otpVal = otpInput ? otpInput.value.trim() : "";
+    if (!otpVal) {
+      showToast("Enter the 4-digit pickup code from the seller", "error");
+      otpInput?.focus();
+      return;
+    }
+    payload.pickup_otp = otpVal;
+  }
+
   try {
     await api(`/orders/${orderId}/transition`, {
       method: "POST",
-      body: JSON.stringify({ target_status: targetStatus })
+      body: JSON.stringify(payload)
     });
     showToast(`Order updated to status: ${targetStatus.toUpperCase()}`);
     loadOrders();

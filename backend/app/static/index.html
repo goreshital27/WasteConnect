@@ -532,6 +532,19 @@
     </button>
   </nav>
 
+  <!-- Listing Detail Modal -->
+  <div id="listingDetailModal" class="modal-overlay hidden">
+    <div class="modal-box space-y-4" style="max-width: 540px;">
+      <div class="flex items-center justify-between border-b border-[#D8D1C2] pb-2">
+        <h3 class="font-serif font-bold text-base text-[#1F2421]">Scrap Lot Details</h3>
+        <button onclick="closeModal('listingDetailModal')" class="text-sm font-mono text-[#5C645E] hover:text-[#1F2421]" aria-label="Close">&times;</button>
+      </div>
+      <div id="listingDetailContent" class="space-y-3 text-xs">
+        <div class="p-4 text-center text-[#7E8780] font-mono">Loading lot details...</div>
+      </div>
+    </div>
+  </div>
+
   <!-- Make Offer Modal -->
   <div id="offerModal" class="modal-overlay hidden">
     <div class="modal-box space-y-4">

@@ -101,7 +101,15 @@ def test_complete_demo_marketplace_lifecycle(client: TestClient, db_session: Ses
     listing_check = client.get(f"/listings/{listing_id}")
     assert listing_check.json()["data"]["status"] == "sold"
 
-    # 5. Buyer records collection weight & moves to collected
+    # 5. Seller retrieves pickup OTP, buyer records collection weight & moves to collected
+    otp_res = client.get(
+        f"/orders/{order_id}/otp",
+        headers={"Authorization": f"Bearer {token_seller}"},
+    )
+    assert otp_res.status_code == 200
+    pickup_otp = otp_res.json()["data"]["pickup_otp"]
+    assert len(pickup_otp) == 4 and pickup_otp.isdigit()
+
     client.post(
         f"/orders/{order_id}/weights",
         json={"stage": "collection", "weight_kg": "25.500"},
@@ -109,7 +117,7 @@ def test_complete_demo_marketplace_lifecycle(client: TestClient, db_session: Ses
     )
     move_col = client.post(
         f"/orders/{order_id}/transition",
-        json={"target_status": "collected"},
+        json={"target_status": "collected", "pickup_otp": pickup_otp},
         headers={"Authorization": f"Bearer {token_reseller}"},
     )
     assert move_col.status_code == 200
