@@ -31,6 +31,11 @@ class UserResponse(BaseModel):
     role: str
     area: str
     pincode: str
+    is_platform_admin: bool = False
+    verification_status: str = "unverified"
+    verification_business_name: str | None = None
+    verification_id_number: str | None = None
+    verification_rejection_reason: str | None = None
     created_at: datetime
 
 

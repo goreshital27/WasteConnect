@@ -11,6 +11,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
+from app.modules.admin.router import router as admin_router
 from app.modules.auth.router import router as auth_router
 from app.modules.catalog.router import router as catalog_router
 from app.modules.listings.router import router as listings_router
@@ -78,6 +79,7 @@ async def validation_exception_handler(
 
 
 # Include Routers
+app.include_router(admin_router)
 app.include_router(auth_router)
 app.include_router(catalog_router)
 app.include_router(listings_router)

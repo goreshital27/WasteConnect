@@ -1,13 +1,20 @@
 import uuid
 from datetime import UTC, datetime, timedelta
 
+from app.modules.auth.models import User
 from app.modules.catalog.models import WasteCategory
 from app.modules.listings.models import Listing
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
 
-def _register(client: TestClient, email: str, role: str, pincode: str = "411057") -> str:
+def _register(
+    client: TestClient,
+    email: str,
+    role: str,
+    pincode: str = "411057",
+    db: Session | None = None,
+) -> str:
     res = client.post(
         "/auth/register",
         json={
@@ -20,6 +27,10 @@ def _register(client: TestClient, email: str, role: str, pincode: str = "411057"
             "pincode": pincode,
         },
     )
+    if db is not None and role != "individual":
+        u = db.query(User).filter(User.email == email.lower()).one()
+        u.verification_status = "verified"
+        db.commit()
     return res.json()["data"]["access_token"]
 
 
@@ -125,8 +136,8 @@ def test_expired_listing_rejects_offers(client: TestClient, db_session: Session)
     db_session.add(cat)
     db_session.commit()
 
-    token_seller = _register(client, "seller_expiry@test.com", "business")
-    token_buyer = _register(client, "buyer_expiry@test.com", "processor")
+    token_seller = _register(client, "seller_expiry@test.com", "business", db=db_session)
+    token_buyer = _register(client, "buyer_expiry@test.com", "processor", db=db_session)
 
     # Create listing
     res_l = client.post(
@@ -252,11 +263,11 @@ def test_wet_listing_offer_restricted_to_processor_or_business(
     db_session.add(cat)
     db_session.commit()
 
-    token_seller = _register(client, "wet_seller_role@test.com", "business")
-    token_reseller = _register(client, "wet_reseller_role@test.com", "reseller")
+    token_seller = _register(client, "wet_seller_role@test.com", "business", db=db_session)
+    token_reseller = _register(client, "wet_reseller_role@test.com", "reseller", db=db_session)
     token_individual = _register(client, "wet_indiv_role@test.com", "individual")
-    token_processor = _register(client, "wet_proc_role@test.com", "processor")
-    token_business = _register(client, "wet_biz_role@test.com", "business")
+    token_processor = _register(client, "wet_proc_role@test.com", "processor", db=db_session)
+    token_business = _register(client, "wet_biz_role@test.com", "business", db=db_session)
 
     l_res = client.post(
         "/listings",

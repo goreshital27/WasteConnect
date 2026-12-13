@@ -1,10 +1,10 @@
 from uuid import UUID
 
 from app.core.security import create_access_token, hash_password, verify_password
-from app.modules.auth.models import User
+from app.modules.auth.models import VALID_ROLES, User
 from app.modules.auth.schemas import UserLoginRequest, UserRegisterRequest
 from fastapi import HTTPException, status
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 
@@ -29,6 +29,8 @@ class AuthService:
             role=req.role,
             area=req.area.strip(),
             pincode=req.pincode.strip(),
+            is_platform_admin=False,
+            verification_status="unverified",
         )
         db.add(user)
         db.commit()
@@ -52,3 +54,21 @@ class AuthService:
     @staticmethod
     def get_user_by_id(db: Session, user_id: UUID) -> User | None:
         return db.scalar(select(User).where(User.id == user_id))
+
+    @staticmethod
+    def list_users_by_verification_status(
+        db: Session, status_filter: str = "pending"
+    ) -> list[User]:
+        stmt = select(User)
+        if status_filter and status_filter != "all":
+            stmt = stmt.where(User.verification_status == status_filter)
+        stmt = stmt.order_by(User.updated_at.desc())
+        return list(db.scalars(stmt).all())
+
+    @staticmethod
+    def count_users_by_role(db: Session) -> dict[str, int]:
+        counts = {role: 0 for role in VALID_ROLES}
+        rows = db.execute(select(User.role, func.count(User.id)).group_by(User.role)).all()
+        for role, cnt in rows:
+            counts[role] = int(cnt)
+        return counts

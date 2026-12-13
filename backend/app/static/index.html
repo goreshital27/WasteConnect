@@ -101,12 +101,26 @@
                 </div>
                 <span class="status-chip"><span class="status-dot blue"></span>Reseller</span>
               </button>
-              <button onclick="demoLogin('sahyadri.rec@example.com')" class="w-full text-left px-3 py-2 hover:bg-[#FAF7F0] flex items-center justify-between">
+              <button onclick="demoLogin('sahyadri.rec@example.com')" class="w-full text-left px-3 py-2 hover:bg-[#FAF7F0] flex items-center justify-between border-b border-[#F0EBE1]">
                 <div>
                   <div class="font-medium text-[#1F2421]">Sahyadri Recyclers</div>
                   <div class="text-[11px] text-[#5C645E]">Pimpri (411018)</div>
                 </div>
                 <span class="status-chip"><span class="status-dot green"></span>Recycler</span>
+              </button>
+              <button onclick="demoLogin('kothrud.pending@example.com')" class="w-full text-left px-3 py-2 hover:bg-[#FAF7F0] flex items-center justify-between border-b border-[#F0EBE1]">
+                <div>
+                  <div class="font-medium text-[#1F2421]">Kothrud Scrap Depot</div>
+                  <div class="text-[11px] text-[#5C645E]">Kothrud (411038)</div>
+                </div>
+                <span class="status-chip"><span class="status-dot marigold"></span>Pending</span>
+              </button>
+              <button onclick="demoLogin('admin@example.com')" class="w-full text-left px-3 py-2 hover:bg-[#FAF7F0] flex items-center justify-between">
+                <div>
+                  <div class="font-medium text-[#1F2421]">Platform Admin</div>
+                  <div class="text-[11px] text-[#5C645E]">Pune HQ (411001)</div>
+                </div>
+                <span class="status-chip"><span class="status-dot green"></span>Admin</span>
               </button>
             </div>
           </div>
@@ -150,6 +164,7 @@
           <span id="ordersBadge" class="hidden px-1.5 py-0.2 text-[10px] font-mono bg-[#D99A1E] text-[#1F2421] font-bold rounded">0</span>
         </button>
         <button onclick="switchTab('rateCard')" id="tab-rateCard" class="nav-tab-btn">Rate Board & Impact</button>
+        <button onclick="switchTab('admin')" id="tab-admin" class="nav-tab-btn hidden">Admin</button>
       </nav>
     </div>
   </header>
@@ -264,6 +279,12 @@
           <p class="text-xs text-[#5C645E] mt-1">List sorted paper, cardboard, plastics, scrap metals, or organic waste with your asking rate.</p>
         </div>
 
+        <div id="createVerificationBanner" class="hidden p-3 rounded border border-[#E8BF68] bg-[#FBF4E6] text-xs space-y-1.5">
+          <div class="font-semibold text-[#1F2421]">Business verification required before posting listings</div>
+          <p id="createVerificationMsg" class="text-[#5C645E]">Non-individual accounts must be verified by an admin before listing or making offers.</p>
+          <button type="button" onclick="switchTab('myListings')" class="btn-secondary text-xs py-1 px-2.5">Go to Verification</button>
+        </div>
+
         <form id="createListingForm" onsubmit="handleCreateListing(event)" class="space-y-4">
           <div>
             <label for="postTitle">Listing Title *</label>
@@ -323,6 +344,11 @@
         <button onclick="switchTab('create')" class="btn-primary text-xs">
           + Post New Listing
         </button>
+      </div>
+
+      <!-- Account Verification Panel (non-individual accounts) -->
+      <div id="verificationPanel" class="hidden bg-[#FFFFFF] p-4 rounded border border-[#D8D1C2] space-y-3">
+        <!-- Rendered via JS -->
       </div>
 
       <!-- Seller's Listings -->
@@ -502,6 +528,45 @@
       </div>
     </section>
 
+    <!-- 7. ADMIN VERIFICATION & DASHBOARD TAB -->
+    <section id="section-admin" class="hidden space-y-6">
+      <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[#D8D1C2] pb-3">
+        <div>
+          <h2 class="font-serif font-bold text-xl text-[#1F2421]">Platform Administration</h2>
+          <p class="text-xs text-[#5C645E]">Review trader verification submissions and monitor Pune marketplace throughput.</p>
+        </div>
+        <button onclick="loadAdminDashboard()" class="btn-secondary text-xs py-1.5 px-3">Refresh</button>
+      </div>
+
+      <!-- Admin Stats -->
+      <div id="adminStatsGrid" class="space-y-4">
+        <!-- Rendered via JS -->
+      </div>
+
+      <!-- Pending Verification Queue -->
+      <div class="bg-[#FFFFFF] border border-[#D8D1C2] rounded p-5 space-y-3">
+        <div class="flex items-center justify-between border-b border-[#D8D1C2] pb-2">
+          <h3 class="font-serif font-bold text-base text-[#1F2421] flex items-center space-x-2">
+            <span>Pending Verification Requests</span>
+            <span id="adminPendingCount" class="font-mono text-xs px-2 py-0.5 rounded bg-[#FAF7F0] border border-[#D8D1C2]">0</span>
+          </h3>
+        </div>
+        <div id="adminPendingList" class="space-y-3">
+          <!-- Rendered via JS -->
+        </div>
+      </div>
+
+      <!-- Verification Audit Trail -->
+      <div class="bg-[#FFFFFF] border border-[#D8D1C2] rounded p-5 space-y-3">
+        <div class="border-b border-[#D8D1C2] pb-2">
+          <h3 class="font-serif font-bold text-base text-[#1F2421]">Verification Audit Events</h3>
+        </div>
+        <div id="adminEventsList" class="space-y-2">
+          <!-- Rendered via JS -->
+        </div>
+      </div>
+    </section>
+
   </main>
 
   <!-- Mobile Bottom Fixed Navigation (< 768px) -->
@@ -529,6 +594,10 @@
     <button onclick="switchTab('rateCard')" id="mob-rateCard" class="mobile-nav-btn">
       <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/></svg>
       <span>Rates</span>
+    </button>
+    <button onclick="switchTab('admin')" id="mob-admin" class="mobile-nav-btn hidden">
+      <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"/></svg>
+      <span>Admin</span>
     </button>
   </nav>
 

@@ -7,6 +7,8 @@ def test_frontend_served(client: TestClient) -> None:
     assert "WasteConnect" in res.text
     assert "Recyclable" in res.text
     assert "listingDetailModal" in res.text
+    assert "section-admin" in res.text
+    assert "verificationPanel" in res.text
 
 
 def test_static_js_served(client: TestClient) -> None:
@@ -18,6 +20,8 @@ def test_static_js_served(client: TestClient) -> None:
     assert "Weight Discrepancy Warning" in res.text
     assert "Order Status Timeline" in res.text
     assert "pickupOtp-" in res.text
+    assert "loadAdminDashboard" in res.text
+    assert "renderVerifiedBadge" in res.text
     assert "loadQuickRateStrip" in res.text
 
     css_res = client.get("/static/styles.css")

@@ -25,6 +25,7 @@ class SellerSummary(BaseModel):
     role: str
     area: str
     pincode: str
+    verification_status: str = "unverified"
 
 
 class CategorySummary(BaseModel):

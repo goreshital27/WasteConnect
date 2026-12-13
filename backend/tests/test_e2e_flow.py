@@ -1,3 +1,4 @@
+from app.modules.auth.models import User
 from app.modules.catalog.models import WasteCategory
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
@@ -46,6 +47,11 @@ def test_complete_demo_marketplace_lifecycle(client: TestClient, db_session: Ses
             "pincode": "411057",
         },
     )
+
+    # Mark demo reseller as verified (as seeded in demo data)
+    reseller_user = db_session.query(User).filter(User.email == "sunil.e2e@example.com").one()
+    reseller_user.verification_status = "verified"
+    db_session.commit()
 
     # Seller logs in
     s_login = client.post(

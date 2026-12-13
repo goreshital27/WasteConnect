@@ -6,6 +6,7 @@ backend_dir = Path(__file__).resolve().parent.parent / "backend"
 sys.path.insert(0, str(backend_dir))
 
 from app.core.database import Base, get_engine  # noqa: E402
+from app.modules.admin.models import VerificationEvent  # noqa: F401, E402
 from app.modules.auth.models import User  # noqa: F401, E402
 from app.modules.catalog.models import WasteCategory  # noqa: F401, E402
 from app.modules.listings.models import Listing  # noqa: F401, E402

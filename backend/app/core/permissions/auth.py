@@ -51,3 +51,36 @@ def get_current_user(
             headers={"WWW-Authenticate": "Bearer"},
         )
     return user
+
+
+def require_platform_admin(
+    current_user: Annotated[User, Depends(get_current_user)],
+) -> User:
+    """Dependency requiring the authenticated user to be a platform administrator."""
+    if not current_user.is_platform_admin:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail={
+                "code": "ADMIN_REQUIRED",
+                "detail": "Platform administrator access is required",
+            },
+        )
+    return current_user
+
+
+def require_verified_trader(
+    current_user: Annotated[User, Depends(get_current_user)],
+) -> User:
+    """Dependency enforcing verification for non-individual accounts before listing or offering."""
+    if current_user.role != "individual" and current_user.verification_status != "verified":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail={
+                "code": "VERIFICATION_REQUIRED",
+                "detail": (
+                    "Account verification is required for non-individual accounts "
+                    "before creating listings or making offers"
+                ),
+            },
+        )
+    return current_user

@@ -1,3 +1,4 @@
+from app.modules.auth.models import User
 from app.modules.catalog.models import WasteCategory
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
@@ -38,6 +39,11 @@ def _setup_order(client: TestClient, db: Session) -> tuple[str, str, str, str]:
         },
     )
     token_buyer = b_res.json()["data"]["access_token"]
+
+    # Mark buyer reseller verified for order setup
+    buyer_u = db.query(User).filter(User.email == "obuyer@test.com").one()
+    buyer_u.verification_status = "verified"
+    db.commit()
 
     # Listing
     l_res = client.post(

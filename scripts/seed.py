@@ -10,6 +10,7 @@ sys.path.insert(0, str(backend_dir))
 
 from app.core.database import get_session_factory  # noqa: E402
 from app.core.security import encrypt_pickup_otp, hash_password  # noqa: E402
+from app.modules.admin.models import VerificationEvent  # noqa: E402
 from app.modules.auth.models import User  # noqa: E402
 from app.modules.catalog.models import WasteCategory  # noqa: E402
 from app.modules.listings.models import Listing  # noqa: E402
@@ -38,6 +39,7 @@ def seed() -> None:
     db = session_factory()
     try:
         print("Cleaning previous demo data...")
+        db.execute(delete(VerificationEvent))
         db.execute(delete(Notification))
         db.execute(delete(Requirement))
         db.execute(delete(TrackingPosition))
@@ -201,10 +203,142 @@ def seed() -> None:
                 "Hadapsar",
                 "411028",
             ),
+            # Platform Admin
+            (
+                "Platform Admin",
+                "admin@example.com",
+                "9820000001",
+                "individual",
+                "Pune HQ",
+                "411001",
+            ),
+            # Two Pending Verification Users
+            (
+                "Kothrud Scrap Depot",
+                "kothrud.pending@example.com",
+                "9820077001",
+                "reseller",
+                "Kothrud",
+                "411038",
+            ),
+            (
+                "Deccan Green Compost",
+                "deccan.pending@example.com",
+                "9820077002",
+                "processor",
+                "Shivajinagar",
+                "411004",
+            ),
+            # One Rejected Verification User
+            (
+                "QuickPick Scrap",
+                "rejected.user@example.com",
+                "9820077003",
+                "reseller",
+                "Katraj",
+                "411046",
+            ),
         ]
+
+        verification_meta: dict[str, tuple[bool, str, str | None, str | None, str | None]] = {
+            "admin@example.com": (
+                True,
+                "verified",
+                "WasteConnect Platform Operations",
+                "WC-ADMIN-001",
+                None,
+            ),
+            "sunil.scrap@example.com": (
+                False,
+                "verified",
+                "Sunil Scrap Traders",
+                "UDYAM-MH-26-0011201",
+                None,
+            ),
+            "maha.eco@example.com": (
+                False,
+                "verified",
+                "Maharashtra Eco Recycling Pvt Ltd",
+                "UDYAM-MH-26-0022405",
+                None,
+            ),
+            "pimpri.scrap@example.com": (
+                False,
+                "verified",
+                "Pimpri Scrap Mart",
+                "UDYAM-MH-26-0033812",
+                None,
+            ),
+            "pune.agg@example.com": (
+                False,
+                "verified",
+                "Pune Aggregators Hub LLP",
+                "GST-27AABCP9012K1Z5",
+                None,
+            ),
+            "sahyadri.rec@example.com": (
+                False,
+                "verified",
+                "Sahyadri Recyclers Pvt Ltd",
+                "MPCB-EPR-PUNE-409",
+                None,
+            ),
+            "pune.biogas@example.com": (
+                False,
+                "verified",
+                "Pune Biogas Energy Plant",
+                "MPCB-BIO-2025-118",
+                None,
+            ),
+            "ecocompost.pune@example.com": (
+                False,
+                "verified",
+                "EcoCompost Pune Ltd",
+                "MPCB-COMP-2025-302",
+                None,
+            ),
+            "marigold.hotel@example.com": (
+                False,
+                "verified",
+                "Hotel Marigold Baner",
+                "PMC-SHOP-411045-77",
+                None,
+            ),
+            "amanora.society@example.com": (
+                False,
+                "verified",
+                "Amanora Town Co-op Housing Society",
+                "PMC-SOC-411028-14",
+                None,
+            ),
+            "kothrud.pending@example.com": (
+                False,
+                "pending",
+                "Kothrud Scrap & Metals",
+                "UDYAM-MH-26-0041921",
+                None,
+            ),
+            "deccan.pending@example.com": (
+                False,
+                "pending",
+                "Deccan Green Bio-Compost LLP",
+                "MPCB-PUNE-2026-884",
+                None,
+            ),
+            "rejected.user@example.com": (
+                False,
+                "rejected",
+                "QuickPick Scrap Traders",
+                "TEMP-123",
+                "Incomplete ID number; please submit valid Udyam or Shop Act registration.",
+            ),
+        }
 
         user_map: dict[str, User] = {}
         for name, email, phone, role, area, pincode in users_data:
+            is_admin, v_status, v_biz, v_id, v_reason = verification_meta.get(
+                email, (False, "unverified", None, None, None)
+            )
             user = User(
                 name=name,
                 email=email,
@@ -213,10 +347,48 @@ def seed() -> None:
                 role=role,
                 area=area,
                 pincode=pincode,
+                is_platform_admin=is_admin,
+                verification_status=v_status,
+                verification_business_name=v_biz,
+                verification_id_number=v_id,
+                verification_rejection_reason=v_reason,
             )
             db.add(user)
             user_map[email] = user
         db.flush()
+
+        # Seed verification audit events for verified/pending/rejected accounts
+        admin_user = user_map["admin@example.com"]
+        for email, (_is_admin, v_status, v_biz, v_id, v_reason) in verification_meta.items():
+            u = user_map[email]
+            if email == "admin@example.com":
+                continue
+            db.add(
+                VerificationEvent(
+                    user_id=u.id,
+                    action="submit",
+                    reason=f"{v_biz} | ID: {v_id}",
+                    actor_id=u.id,
+                )
+            )
+            if v_status == "verified":
+                db.add(
+                    VerificationEvent(
+                        user_id=u.id,
+                        action="approve",
+                        reason="Verified demo trader credentials",
+                        actor_id=admin_user.id,
+                    )
+                )
+            elif v_status == "rejected":
+                db.add(
+                    VerificationEvent(
+                        user_id=u.id,
+                        action="reject",
+                        reason=v_reason,
+                        actor_id=admin_user.id,
+                    )
+                )
 
         now = datetime.now(UTC)
         print("Seeding ~29 listings (dry scrap + wet waste with expiry)...")
@@ -966,10 +1138,16 @@ def seed() -> None:
         print("\n=== Demo Seed Completed Successfully ===")
         print("NOTE: All data is demo data; prices and figures are illustrative.\n")
         print("Demo Logins (Password for all accounts: " + DEMO_PASSWORD + "):")
-        print("-" * 75)
+        print("-" * 85)
         for name, email, _phone, role, area, pincode in users_data:
-            print(f"[{role.upper():11s}] {name:24s} | {email:28s} | {area} ({pincode})")
-        print("-" * 75)
+            u = user_map[email]
+            badge = "ADMIN" if u.is_platform_admin else u.verification_status.upper()
+            print(
+                f"[{role.upper():11s} | {badge:10s}] {name:22s} | {email:28s} | "
+                f"{area} ({pincode})"
+            )
+        print("-" * 85)
+        print(f"Platform Admin Login: admin@example.com / {DEMO_PASSWORD}")
         print(
             f"Demo Pickup OTP (Confirmed Order #{str(order1.id)[:8]}): {DEMO_PICKUP_OTP}"
         )

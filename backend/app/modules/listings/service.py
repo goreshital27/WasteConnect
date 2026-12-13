@@ -8,7 +8,7 @@ from app.modules.listings.models import Listing
 from app.modules.listings.schemas import ListingCreateRequest
 from app.modules.matching.service import MatchingService
 from fastapi import HTTPException, status
-from sqlalchemy import or_, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 
@@ -169,3 +169,14 @@ class ListingService:
                 .order_by(Listing.created_at.desc())
             ).all()
         )
+
+    @staticmethod
+    def count_open_listings(db: Session) -> int:
+        now = datetime.now(UTC)
+        val = db.scalar(
+            select(func.count(Listing.id)).where(
+                Listing.status == "open",
+                or_(Listing.expires_at.is_(None), Listing.expires_at > now),
+            )
+        )
+        return int(val or 0)

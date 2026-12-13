@@ -101,7 +101,15 @@ function closeModal(id) {
 // Navigation Tab Switcher (Desktop tabs & Mobile bottom nav)
 function switchTab(tab) {
   currentTab = tab;
-  const sections = ["browse", "create", "myListings", "requirements", "myOrders", "rateCard"];
+  const sections = [
+    "browse",
+    "create",
+    "myListings",
+    "requirements",
+    "myOrders",
+    "rateCard",
+    "admin"
+  ];
   sections.forEach((s) => {
     const secEl = document.getElementById(`section-${s}`);
     const tabEl = document.getElementById(`tab-${s}`);
@@ -127,11 +135,41 @@ function switchTab(tab) {
       document.getElementById("postArea").value = currentUser.area || "";
       document.getElementById("postPincode").value = currentUser.pincode || "";
     }
+    updateCreateVerificationBanner();
   }
   if (tab === "myListings") loadMyListingsAndOffers();
   if (tab === "requirements") loadRequirements();
   if (tab === "myOrders") loadOrders();
   if (tab === "rateCard") loadRateCardAndImpact();
+  if (tab === "admin") loadAdminDashboard();
+}
+
+function renderVerifiedBadge(userObj) {
+  if (!userObj || userObj.verification_status !== "verified") return "";
+  return `<span class="status-chip" style="background-color:#EBF3EE;border-color:#1F5A3D;color:#1F5A3D;" title="Verified Account"><svg class="w-3 h-3 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"/></svg>Verified</span>`;
+}
+
+function updateCreateVerificationBanner() {
+  const banner = document.getElementById("createVerificationBanner");
+  const msgEl = document.getElementById("createVerificationMsg");
+  if (!banner) return;
+  if (
+    currentUser &&
+    currentUser.role !== "individual" &&
+    currentUser.verification_status !== "verified"
+  ) {
+    if (msgEl) {
+      msgEl.innerText =
+        currentUser.verification_status === "pending"
+          ? "Your verification request is currently pending admin review. You can post once approved."
+          : currentUser.verification_status === "rejected"
+          ? `Your verification was rejected (${currentUser.verification_rejection_reason || "No reason provided"}). Resubmit under My Listings & Offers.`
+          : "Resellers, businesses, aggregators, recyclers, and processors must verify their account before creating listings or offers.";
+    }
+    banner.classList.remove("hidden");
+  } else {
+    banner.classList.add("hidden");
+  }
 }
 
 // Initialize Application
@@ -192,6 +230,17 @@ async function loadCategories() {
 // Update Header User UI
 function updateAuthUI() {
   const container = document.getElementById("authContainer");
+  const adminTab = document.getElementById("tab-admin");
+  const mobAdminTab = document.getElementById("mob-admin");
+  const isAdmin = Boolean(currentUser && currentUser.is_platform_admin);
+
+  if (adminTab) adminTab.classList.toggle("hidden", !isAdmin);
+  if (mobAdminTab) mobAdminTab.classList.toggle("hidden", !isAdmin);
+
+  if (!isAdmin && currentTab === "admin") {
+    switchTab("browse");
+  }
+
   if (currentUser) {
     const roleDotColor = {
       individual: "grey",
@@ -204,7 +253,7 @@ function updateAuthUI() {
     const dotColor = roleDotColor[currentUser.role] || "grey";
 
     container.innerHTML = `
-      <div class="flex items-center space-x-2.5">
+      <div class="flex items-center space-x-2">
         <div class="text-right hidden sm:block">
           <div class="text-xs font-semibold text-[#1F2421]">${currentUser.name}</div>
           <div class="text-[11px] text-[#5C645E]">${currentUser.area}</div>
@@ -213,6 +262,7 @@ function updateAuthUI() {
           <span class="status-dot ${dotColor}"></span>
           <span class="capitalize">${currentUser.role}</span>
         </span>
+        ${isAdmin ? '<span class="status-chip" style="background-color:#FBF4E6;border-color:#E8BF68;"><span class="status-dot marigold"></span>Admin</span>' : renderVerifiedBadge(currentUser)}
         <button onclick="logout()" title="Logout" class="h-8 w-8 rounded border border-[#D8D1C2] text-[#5C645E] hover:text-[#A23B2A] hover:border-[#A23B2A] flex items-center justify-center transition bg-white" aria-label="Log out">
           <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"/></svg>
         </button>
@@ -229,6 +279,7 @@ function updateAuthUI() {
 
     loadNotifications();
     updateNavBadges();
+    updateCreateVerificationBanner();
   } else {
     container.innerHTML = `
       <button onclick="openModal('loginModal')" class="h-9 px-3 py-1 text-xs font-medium text-[#1F2421] hover:bg-[#FAF7F0] border border-transparent rounded transition">Log In</button>
@@ -240,6 +291,7 @@ function updateAuthUI() {
     if (offersBadge) offersBadge.classList.add("hidden");
     const ordersBadge = document.getElementById("ordersBadge");
     if (ordersBadge) ordersBadge.classList.add("hidden");
+    updateCreateVerificationBanner();
   }
 }
 
@@ -321,6 +373,7 @@ async function demoLogin(email) {
     if (currentTab === "myListings") loadMyListingsAndOffers();
     else if (currentTab === "myOrders") loadOrders();
     else if (currentTab === "requirements") loadRequirements();
+    else if (currentTab === "admin") loadAdminDashboard();
     else loadListings();
   } catch (err) {
     // Handled
@@ -501,9 +554,9 @@ function renderListings() {
 
         <!-- Location & Seller Info + Action Row -->
         <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
-          <div class="text-xs text-[#5C645E] flex flex-wrap items-center gap-x-3 gap-y-1">
+          <div class="text-xs text-[#5C645E] flex flex-wrap items-center gap-x-2 gap-y-1">
             <span>Area: <strong class="text-[#1F2421]">${l.area} (${l.pincode})</strong></span>
-            <span>Seller: <strong class="text-[#1F2421]">${l.seller.name}</strong> (<span class="capitalize">${l.seller.role}</span>)</span>
+            <span class="inline-flex items-center gap-1.5">Seller: <strong class="text-[#1F2421]">${l.seller.name}</strong> (<span class="capitalize">${l.seller.role}</span>) ${renderVerifiedBadge(l.seller)}</span>
           </div>
 
           <div class="flex items-center space-x-2">
@@ -604,8 +657,8 @@ async function openListingDetailModal(listingId) {
 
       <div class="border border-[#D8D1C2] rounded p-3 space-y-1 bg-white">
         <div class="font-mono text-[10px] uppercase text-[#5C645E]">Seller & Pickup Locality</div>
-        <div class="text-xs text-[#1F2421]">
-          <strong>${l.seller.name}</strong> (<span class="capitalize">${l.seller.role}</span>) &bull; Phone: <span class="font-mono">${l.seller.phone}</span>
+        <div class="text-xs text-[#1F2421] flex flex-wrap items-center gap-1.5">
+          <strong>${l.seller.name}</strong> (<span class="capitalize">${l.seller.role}</span>) ${renderVerifiedBadge(l.seller)} &bull; Phone: <span class="font-mono">${l.seller.phone}</span>
         </div>
         <div class="text-xs text-[#5C645E]">Area: <strong class="text-[#1F2421]">${l.area}</strong> &bull; Pincode: <strong class="font-mono text-[#1F2421]">${l.pincode}</strong></div>
         ${expiresStr ? `<div class="text-[11px] font-mono text-[#5C645E]">Expires: ${expiresStr}</div>` : ''}
@@ -734,8 +787,96 @@ async function cancelListing(id) {
   }
 }
 
+// Render Trader Verification Panel inside My Listings & Offers
+function renderVerificationPanel() {
+  const panel = document.getElementById("verificationPanel");
+  if (!panel) return;
+  if (!currentUser || currentUser.role === "individual") {
+    panel.classList.add("hidden");
+    panel.innerHTML = "";
+    return;
+  }
+
+  panel.classList.remove("hidden");
+  const st = currentUser.verification_status;
+  const dotColor = st === "verified" ? "green" : st === "pending" ? "marigold" : st === "rejected" ? "red" : "grey";
+
+  if (st === "verified") {
+    panel.innerHTML = `
+      <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div class="space-y-0.5">
+          <div class="font-serif font-bold text-sm text-[#1F2421]">Trader Account Verification</div>
+          <div class="text-[#5C645E]">Business: <strong class="text-[#1F2421]">${currentUser.verification_business_name || currentUser.name}</strong> &bull; ID: <span class="font-mono">${currentUser.verification_id_number || "Verified"}</span></div>
+        </div>
+        ${renderVerifiedBadge(currentUser)}
+      </div>
+    `;
+    return;
+  }
+
+  if (st === "pending") {
+    panel.innerHTML = `
+      <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div class="space-y-0.5">
+          <div class="font-serif font-bold text-sm text-[#1F2421]">Trader Account Verification</div>
+          <div class="text-[#5C645E]">Submitted: <strong class="text-[#1F2421]">${currentUser.verification_business_name || ""}</strong> (<span class="font-mono">${currentUser.verification_id_number || ""}</span>). Awaiting platform admin review.</div>
+        </div>
+        <span class="status-chip"><span class="status-dot marigold"></span>Pending Review</span>
+      </div>
+    `;
+    return;
+  }
+
+  panel.innerHTML = `
+    <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[#D8D1C2] pb-2">
+      <div>
+        <div class="font-serif font-bold text-sm text-[#1F2421]">Account Verification Required (${currentUser.role})</div>
+        <p class="text-xs text-[#5C645E]">Submit your business name and registration/ID number to unlock posting listings and making offers.</p>
+      </div>
+      <span class="status-chip"><span class="status-dot ${dotColor}"></span><span class="uppercase">${st}</span></span>
+    </div>
+    ${st === "rejected" && currentUser.verification_rejection_reason ? `
+      <div class="p-2.5 rounded border border-[#A23B2A] bg-[#FBEBE8] text-xs text-[#A23B2A]">
+        <strong>Previous Request Rejected:</strong> ${currentUser.verification_rejection_reason}
+      </div>
+    ` : ''}
+    <form id="verificationSubmitForm" onsubmit="handleVerificationSubmit(event)" class="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end text-xs">
+      <div>
+        <label for="verifyBusinessName">Registered Business Name *</label>
+        <input type="text" id="verifyBusinessName" required value="${currentUser.verification_business_name || ''}" placeholder="e.g. Kothrud Scrap & Metals">
+      </div>
+      <div>
+        <label for="verifyIdNumber">Udyam / GST / License ID *</label>
+        <input type="text" id="verifyIdNumber" required value="${currentUser.verification_id_number || ''}" placeholder="e.g. UDYAM-MH-26-0041921">
+      </div>
+      <div>
+        <button type="submit" class="btn-primary w-full text-xs">Submit for Verification</button>
+      </div>
+    </form>
+  `;
+}
+
+async function handleVerificationSubmit(e) {
+  e.preventDefault();
+  const business_name = document.getElementById("verifyBusinessName").value;
+  const id_number = document.getElementById("verifyIdNumber").value;
+  try {
+    const res = await api("/verification/request", {
+      method: "POST",
+      body: JSON.stringify({ business_name, id_number })
+    });
+    currentUser = res.data;
+    showToast("Verification request submitted for admin review.");
+    updateAuthUI();
+    renderVerificationPanel();
+  } catch {
+    // Handled in api()
+  }
+}
+
 // My Listings & Offers
 async function loadMyListingsAndOffers() {
+  renderVerificationPanel();
   if (!currentUser) {
     document.getElementById("myListingsContainer").innerHTML = `
       <div class="empty-state">
@@ -825,7 +966,7 @@ async function loadMyListingsAndOffers() {
                 </span>
                 <span class="font-serif font-bold text-sm text-[#1F2421]">Offer for: ${o.listing.title}</span>
               </div>
-              <span class="text-xs text-[#5C645E]">Buyer: <strong class="text-[#1F2421]">${o.buyer.name}</strong> (${o.buyer.role} &bull; ${o.buyer.phone})</span>
+              <span class="text-xs text-[#5C645E] flex items-center gap-1.5 flex-wrap">Buyer: <strong class="text-[#1F2421]">${o.buyer.name}</strong> (${o.buyer.role} &bull; ${o.buyer.phone}) ${renderVerifiedBadge(o.buyer)}</span>
             </div>
 
             <div class="bg-[#FAF7F0] p-2.5 rounded border border-[#D8D1C2] flex flex-wrap items-center justify-between gap-2 text-xs">
@@ -873,8 +1014,9 @@ async function loadMyListingsAndOffers() {
           <div class="paper-card flex flex-wrap items-center justify-between gap-3 text-xs">
             <div>
               <div class="font-serif font-bold text-sm text-[#1F2421]">${o.listing.title}</div>
-              <div class="text-[#5C645E] mt-0.5">
-                Offered <span class="font-mono tabular font-semibold text-[#1F2421]">${formatWeight(o.quantity_kg, 2)}</span> @ <span class="font-mono tabular font-semibold text-[#1F5A3D]">${formatMoney(o.price_per_kg)}/kg</span> (Total ${formatMoney(total)})
+              <div class="text-[#5C645E] mt-0.5 flex flex-wrap items-center gap-1.5">
+                <span>Offered <span class="font-mono tabular font-semibold text-[#1F2421]">${formatWeight(o.quantity_kg, 2)}</span> @ <span class="font-mono tabular font-semibold text-[#1F5A3D]">${formatMoney(o.price_per_kg)}/kg</span> (Total ${formatMoney(total)})</span>
+                ${o.listing?.seller ? `<span class="inline-flex items-center gap-1">&bull; Seller: ${o.listing.seller.name} ${renderVerifiedBadge(o.listing.seller)}</span>` : ''}
               </div>
             </div>
             <span class="status-chip">
@@ -1554,6 +1696,171 @@ async function closeRequirement(id) {
     loadRequirements();
   } catch (err) {
     // Handled
+  }
+}
+
+// Admin Dashboard & Verification Queue
+async function loadAdminDashboard() {
+  if (!currentUser || !currentUser.is_platform_admin) {
+    return;
+  }
+
+  try {
+    const [statsRes, verifRes] = await Promise.all([
+      api("/admin/stats"),
+      api("/admin/verifications?status_filter=pending")
+    ]);
+
+    const stats = statsRes.data;
+    const requests = verifRes.data.requests || [];
+    const events = verifRes.data.events || [];
+
+    // 1. Render Admin Stats
+    const statsEl = document.getElementById("adminStatsGrid");
+    if (statsEl) {
+      const roleRows = Object.entries(stats.users_by_role || {})
+        .map(
+          ([r, c]) =>
+            `<div class="flex justify-between text-xs py-0.5"><span class="capitalize text-[#5C645E]">${r}</span><strong class="font-mono tabular text-[#1F2421]">${c}</strong></div>`
+        )
+        .join("");
+
+      const orderRows = Object.entries(stats.orders_by_status || {})
+        .map(
+          ([st, c]) =>
+            `<div class="flex justify-between text-xs py-0.5"><span class="capitalize text-[#5C645E]">${st}</span><strong class="font-mono tabular text-[#1F2421]">${c}</strong></div>`
+        )
+        .join("");
+
+      statsEl.innerHTML = `
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          <div class="paper-card space-y-1">
+            <span class="font-mono text-[10px] uppercase text-[#5C645E]">Open Active Listings</span>
+            <div class="font-mono font-bold text-2xl text-[#1F5A3D] tabular">${stats.open_listings_count}</div>
+            <span class="text-[11px] text-[#7E8780]">Unexpired open scrap lots</span>
+          </div>
+          <div class="paper-card space-y-1">
+            <span class="font-mono text-[10px] uppercase text-[#5C645E]">Delivered / Completed</span>
+            <div class="font-mono font-bold text-2xl text-[#1F5A3D] tabular">${formatWeight(stats.total_diverted_kg, 2)}</div>
+            <span class="text-[11px] text-[#7E8780]">Verified scale diversion</span>
+          </div>
+          <div class="paper-card space-y-1">
+            <span class="font-mono text-[10px] uppercase text-[#5C645E] block border-b border-[#D8D1C2] pb-1 mb-1">Users by Role</span>
+            ${roleRows}
+          </div>
+          <div class="paper-card space-y-1">
+            <span class="font-mono text-[10px] uppercase text-[#5C645E] block border-b border-[#D8D1C2] pb-1 mb-1">Orders by Status</span>
+            ${orderRows}
+          </div>
+        </div>
+      `;
+    }
+
+    // 2. Render Pending Verification Queue
+    const pendCount = document.getElementById("adminPendingCount");
+    if (pendCount) pendCount.innerText = requests.length;
+
+    const pendList = document.getElementById("adminPendingList");
+    if (pendList) {
+      if (!requests.length) {
+        pendList.innerHTML = `<div class="empty-state">No pending verification requests in the queue.</div>`;
+      } else {
+        pendList.innerHTML = requests
+          .map((u) => {
+            return `
+              <div class="border border-[#D8D1C2] rounded p-3.5 bg-[#FAF7F0] space-y-2.5 text-xs">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <span class="font-serif font-bold text-sm text-[#1F2421]">${u.name}</span>
+                    <span class="status-chip ml-1.5"><span class="status-dot marigold"></span>${u.role}</span>
+                  </div>
+                  <span class="font-mono text-[11px] text-[#5C645E]">${u.email} &bull; ${u.phone}</span>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 bg-white border border-[#D8D1C2] rounded p-2.5">
+                  <div><span class="text-[#5C645E] block text-[10px] uppercase font-mono">Business Name</span><strong>${u.verification_business_name || "-"}</strong></div>
+                  <div><span class="text-[#5C645E] block text-[10px] uppercase font-mono">Registration ID</span><strong class="font-mono">${u.verification_id_number || "-"}</strong></div>
+                  <div><span class="text-[#5C645E] block text-[10px] uppercase font-mono">Pune Area</span><strong>${u.area} (${u.pincode})</strong></div>
+                </div>
+                <div class="flex flex-wrap items-center justify-end gap-2 pt-1">
+                  <label for="rejectReason-${u.id}" class="sr-only">Rejection reason</label>
+                  <input type="text" id="rejectReason-${u.id}" placeholder="Reason required if rejecting" style="max-width: 260px; min-height: 36px;">
+                  <button onclick="rejectVerification('${u.id}')" class="btn-danger text-xs">Reject</button>
+                  <button onclick="approveVerification('${u.id}')" class="btn-primary text-xs py-1.5 px-3">Approve</button>
+                </div>
+              </div>
+            `;
+          })
+          .join("");
+      }
+    }
+
+    // 3. Render Verification Events Audit Trail
+    const evList = document.getElementById("adminEventsList");
+    if (evList) {
+      if (!events.length) {
+        evList.innerHTML = `<div class="empty-state">No verification events recorded yet.</div>`;
+      } else {
+        evList.innerHTML = events
+          .slice(0, 15)
+          .map((ev) => {
+            const dotClass =
+              ev.action === "approve" ? "green" : ev.action === "reject" ? "red" : "marigold";
+            const ts = new Date(ev.created_at).toLocaleString("en-IN", {
+              day: "numeric",
+              month: "short",
+              hour: "2-digit",
+              minute: "2-digit"
+            });
+            return `
+              <div class="flex flex-wrap items-center justify-between gap-2 text-xs border-b border-[#F0EBE1] py-1.5 last:border-none">
+                <div class="flex flex-wrap items-center gap-2">
+                  <span class="status-chip"><span class="status-dot ${dotClass}"></span>${ev.action}</span>
+                  <strong class="text-[#1F2421]">${ev.user?.name || ev.user_id}</strong>
+                  <span class="text-[#5C645E]">by ${ev.actor?.name || ev.actor_id}</span>
+                  ${ev.reason ? `<span class="text-[#5C645E] font-mono text-[11px]">(${ev.reason})</span>` : ""}
+                </div>
+                <span class="font-mono text-[11px] text-[#7E8780] tabular">${ts}</span>
+              </div>
+            `;
+          })
+          .join("");
+      }
+    }
+  } catch (err) {
+    console.error("Failed to load admin dashboard:", err);
+  }
+}
+
+async function approveVerification(userId) {
+  try {
+    await api(`/admin/verifications/${userId}/approve`, {
+      method: "POST",
+      body: JSON.stringify({ reason: "Verified by platform admin" })
+    });
+    showToast("User verified and approved.");
+    loadAdminDashboard();
+  } catch {
+    // Handled in api()
+  }
+}
+
+async function rejectVerification(userId) {
+  const input = document.getElementById(`rejectReason-${userId}`);
+  const reason = input ? input.value.trim() : "";
+  if (reason.length < 3) {
+    showToast("Please enter a rejection reason (at least 3 characters).", "error");
+    input?.focus();
+    return;
+  }
+  try {
+    await api(`/admin/verifications/${userId}/reject`, {
+      method: "POST",
+      body: JSON.stringify({ reason })
+    });
+    showToast("Verification request rejected.");
+    loadAdminDashboard();
+  } catch {
+    // Handled in api()
   }
 }
 

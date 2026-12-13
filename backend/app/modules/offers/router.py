@@ -2,7 +2,7 @@ from typing import Annotated, Any
 from uuid import UUID
 
 from app.core.database import get_db
-from app.core.permissions.auth import get_current_user
+from app.core.permissions.auth import get_current_user, require_verified_trader
 from app.modules.auth.models import User
 from app.modules.offers.schemas import OfferCreateRequest, OfferResponse
 from app.modules.offers.service import OfferService
@@ -20,7 +20,7 @@ router = APIRouter(tags=["Offers"])
 def create_offer(
     listing_id: UUID,
     req: OfferCreateRequest,
-    current_user: Annotated[User, Depends(get_current_user)],
+    current_user: Annotated[User, Depends(require_verified_trader)],
     db: Annotated[Session, Depends(get_db)],
 ) -> dict[str, Any]:
     offer = OfferService.create_offer(

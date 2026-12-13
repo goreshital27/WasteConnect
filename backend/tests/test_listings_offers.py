@@ -1,4 +1,5 @@
 
+from app.modules.auth.models import User
 from app.modules.catalog.models import WasteCategory
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
@@ -12,7 +13,9 @@ def _create_category(db: Session, code: str = "paper", name: str = "Paper") -> W
     return cat
 
 
-def _register_user(client: TestClient, email: str, role: str = "individual") -> str:
+def _register_user(
+    client: TestClient, email: str, role: str = "individual", db: Session | None = None
+) -> str:
     res = client.post(
         "/auth/register",
         json={
@@ -25,6 +28,10 @@ def _register_user(client: TestClient, email: str, role: str = "individual") -> 
             "pincode": "411057",
         },
     )
+    if db is not None and role != "individual":
+        u = db.query(User).filter(User.email == email.lower()).one()
+        u.verification_status = "verified"
+        db.commit()
     return res.json()["data"]["access_token"]
 
 
@@ -111,8 +118,8 @@ def test_self_offer_not_allowed(client: TestClient, db_session: Session) -> None
 def test_accept_offer_permissions_and_state(client: TestClient, db_session: Session) -> None:
     cat = _create_category(db_session, "copper_test", "Copper")
     token_seller = _register_user(client, "seller3@test.com", "individual")
-    token_buyer1 = _register_user(client, "buyer1@test.com", "reseller")
-    token_buyer2 = _register_user(client, "buyer2@test.com", "reseller")
+    token_buyer1 = _register_user(client, "buyer1@test.com", "reseller", db=db_session)
+    token_buyer2 = _register_user(client, "buyer2@test.com", "reseller", db=db_session)
     token_stranger = _register_user(client, "stranger@test.com", "individual")
 
     # Seller creates listing

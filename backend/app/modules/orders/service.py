@@ -6,7 +6,7 @@ from app.core.security import decrypt_pickup_otp, verify_password
 from app.modules.orders.models import Order, OrderStatusHistory, WeightRecord
 from app.modules.orders.schemas import WeightRecordCreateRequest
 from fastapi import HTTPException, status
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 VALID_TRANSITIONS: dict[str, list[str]] = {
@@ -283,3 +283,17 @@ class OrderService:
             "disputed": disputed,
         }
         return data
+
+    @staticmethod
+    def count_orders_by_status(db: Session) -> dict[str, int]:
+        counts = {
+            "confirmed": 0,
+            "collected": 0,
+            "delivered": 0,
+            "completed": 0,
+            "cancelled": 0,
+        }
+        rows = db.execute(select(Order.status, func.count(Order.id)).group_by(Order.status)).all()
+        for st, cnt in rows:
+            counts[st] = int(cnt)
+        return counts
